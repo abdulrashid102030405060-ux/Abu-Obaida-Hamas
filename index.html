@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Zone Royale — 3D Battle Royale</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#0b0e13; font-family:'Segoe UI',system-ui,sans-serif; color:#e8e6e3; user-select:none; -webkit-user-select:none; }
+  canvas#game { display:block; }
+  #hud { position:fixed; inset:0; pointer-events:none; display:none; }
+  #crosshair { position:fixed; left:50%; top:50%; width:18px; height:18px; transform:translate(-50%,-50%); z-index:5; }
+  #crosshair::before, #crosshair::after { content:''; position:absolute; background:rgba(255,255,255,.85); }
+  #crosshair::before { left:50%; top:0; width:2px; height:100%; transform:translateX(-50%); }
+  #crosshair::after { top:50%; left:0; height:2px; width:100%; transform:translateY(-50%); }
+  #topbar { position:fixed; top:8px; left:50%; transform:translateX(-50%); display:flex; gap:10px; z-index:4; }
+  .pill { background:rgba(10,14,20,.72); border:1px solid rgba(255,255,255,.14); border-radius:8px; padding:5px 12px; font-size:14px; font-weight:600; text-align:center; }
+  .pill small { display:block; font-size:10px; font-weight:400; color:#9fb0c3; }
+  #zoneTimer.danger { color:#ff5a5a; }
+  #aliveNum { color:#ffd76a; }
+  #killfeed { position:fixed; top:56px; right:10px; z-index:4; text-align:right; font-size:12px; }
+  #killfeed div { background:rgba(10,14,20,.7); border-radius:6px; padding:3px 8px; margin-bottom:4px; animation:fadeout 5s forwards; }
+  @keyframes fadeout { 0%{opacity:1} 80%{opacity:1} 100%{opacity:0} }
+  #status { position:fixed; left:12px; bottom:12px; z-index:4; width:min(300px,42vw); }
+  .bar { height:14px; background:rgba(0,0,0,.55); border-radius:7px; margin-top:5px; overflow:hidden; border:1px solid rgba(255,255,255,.15); position:relative; }
+  .bar > div { height:100%; transition:width .15s; }
+  #hpFill { background:linear-gradient(90deg,#2ecc71,#7bed9f); width:100%; }
+  #armorFill { background:linear-gradient(90deg,#54a0ff,#a4d4ff); width:0%; }
+  .bar span { position:absolute; left:6px; top:0; font-size:10px; line-height:14px; font-weight:700; text-shadow:0 1px 2px #000; }
+  #weapons { position:fixed; right:12px; bottom:12px; z-index:4; display:flex; flex-direction:column; gap:6px; align-items:flex-end; }
+  .slot { background:rgba(10,14,20,.72); border:1px solid rgba(255,255,255,.14); border-radius:8px; padding:5px 10px; font-size:13px; min-width:130px; text-align:right; }
+  .slot.active { border-color:#ffd76a; box-shadow:0 0 8px rgba(255,215,106,.45); }
+  .slot .bn { font-size:10px; color:#9fb0c3; }
+  #ammoBox { font-size:22px; font-weight:800; text-shadow:0 2px 4px #000; }
+  #ammoBox small { font-size:12px; color:#9fb0c3; }
+  #minimapWrap { position:fixed; top:10px; left:10px; z-index:4; border:1px solid rgba(255,255,255,.18); border-radius:8px; overflow:hidden; }
+  #minimap { display:block; background:#22331f; }
+  #hint { position:fixed; left:50%; bottom:26%; transform:translateX(-50%); z-index:4; font-size:14px; background:rgba(10,14,20,.75); padding:6px 14px; border-radius:8px; display:none; }
+  #hitmarker { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%) rotate(45deg); width:22px; height:22px; z-index:6; opacity:0; transition:opacity .1s; }
+  #hitmarker::before, #hitmarker::after { content:''; position:absolute; background:#ff5a5a; }
+  #hitmarker::before { left:50%; top:0; width:3px; height:100%; transform:translateX(-50%); }
+  #hitmarker::after { top:50%; left:0; height:3px; width:100%; transform:translateY(-50%); }
+  #damageFlash { position:fixed; inset:0; z-index:3; pointer-events:none; background:radial-gradient(ellipse at center, transparent 55%, rgba(200,20,20,.55) 100%); opacity:0; transition:opacity .25s; }
+  #touchUI { display:none; }
+  #joyL, #joyR { position:fixed; bottom:26px; width:110px; height:110px; border-radius:50%; background:rgba(255,255,255,.07); border:1.5px solid rgba(255,255,255,.22); z-index:7; pointer-events:auto; }
+  #joyL { left:22px; } #joyR { right:22px; }
+  .knob { position:absolute; left:50%; top:50%; width:48px; height:48px; border-radius:50%; background:rgba(255,255,255,.3); transform:translate(-50%,-50%); }
+  #btnFire { position:fixed; right:40px; bottom:150px; width:74px; height:74px; border-radius:50%; background:rgba(220,60,60,.55); border:2px solid rgba(255,255,255,.4); color:#fff; font-size:15px; font-weight:800; z-index:7; pointer-events:auto; display:flex; align-items:center; justify-content:center; }
+  #btnAct { position:fixed; right:130px; bottom:170px; width:58px; height:58px; border-radius:50%; background:rgba(60,140,220,.55); border:2px solid rgba(255,255,255,.4); color:#fff; font-size:12px; font-weight:700; z-index:7; pointer-events:auto; display:flex; align-items:center; justify-content:center; text-align:center; }
+  #btnHeal { position:fixed; right:36px; bottom:240px; width:52px; height:52px; border-radius:50%; background:rgba(46,204,113,.5); border:2px solid rgba(255,255,255,.4); color:#fff; font-size:11px; font-weight:700; z-index:7; pointer-events:auto; display:flex; align-items:center; justify-content:center; text-align:center; }
+  .screen { position:fixed; inset:0; z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center; background:linear-gradient(160deg,#0d1522,#131f16 60%,#0d1522); text-align:center; padding:24px; }
+  .screen h1 { font-size:clamp(34px,7vw,64px); letter-spacing:2px; background:linear-gradient(90deg,#ffd76a,#ff9f43); -webkit-background-clip:text; background-clip:text; color:transparent; margin-bottom:6px; }
+  .screen h2 { font-size:clamp(20px,4vw,30px); margin-bottom:14px; }
+  .screen p { color:#9fb0c3; max-width:620px; line-height:1.7; font-size:14px; }
+  .btn { margin-top:22px; padding:13px 42px; font-size:17px; font-weight:800; color:#10141a; background:linear-gradient(90deg,#ffd76a,#ff9f43); border:none; border-radius:10px; cursor:pointer; letter-spacing:1px; }
+  .btn:active { transform:scale(.97); }
+  .keys { margin-top:18px; font-size:13px; color:#7f8fa0; line-height:1.9; }
+  .keys b { color:#cfd8e3; }
+  #resultStats { margin-top:10px; font-size:16px; color:#cfd8e3; }
+  #deathScreen, #winScreen { display:none; }
+  #winScreen h1 { background:linear-gradient(90deg,#ffd76a,#7bed9f,#ffd76a); -webkit-background-clip:text; background-clip:text; }
+  .tagline { font-size:12px; color:#5f6f80; margin-top:26px; letter-spacing:1px; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+  <div id="crosshair"></div>
+  <div id="topbar">
+    <div class="pill"><small>জীবিত</small><span id="aliveNum">30</span></div>
+    <div class="pill"><small>কিল</small><span id="killNum">0</span></div>
+    <div class="pill"><small id="zoneLabel">সেফ জোন</small><span id="zoneTimer">—</span></div>
+  </div>
+  <div id="killfeed"></div>
+  <div id="status">
+    <div class="bar"><div id="hpFill"></div><span id="hpTxt">100</span></div>
+    <div class="bar"><div id="armorFill"></div><span id="armorTxt">0</span></div>
+  </div>
+  <div id="weapons">
+    <div id="ammoBox">— <small id="ammoRes"></small></div>
+    <div class="slot" id="slot1"><span class="bn">স্লট ১</span><br><span class="wname">খালি</span></div>
+    <div class="slot" id="slot2"><span class="bn">স্লট ২</span><br><span class="wname">খালি</span></div>
+  </div>
+  <div id="minimapWrap"><canvas id="minimap" width="140" height="140"></canvas></div>
+  <div id="hint"></div>
+  <div id="hitmarker"></div>
+  <div id="damageFlash"></div>
+  <div id="touchUI">
+    <div id="joyL"><div class="knob" id="knobL"></div></div>
+    <div id="joyR"><div class="knob" id="knobR"></div></div>
+    <div id="btnFire">🔥</div>
+    <div id="btnAct">নাও<br>লুট</div>
+    <div id="btnHeal">মেড<br>কিট</div>
+  </div>
+</div>
+<div class="screen" id="startScreen">
+  <h1>ZONE ROYALE</h1>
+  <h2>৩ডি ব্যাটল রয়্যাল</h2>
+  <p>একটি বড় ম্যাপে নামুন, অস্ত্র ও সরঞ্জাম সংগ্রহ করুন। সেফ জোন ধীরে ধীরে ছোট হবে — জোনের বাইরে থাকলে ক্ষতি হবে। শেষ পর্যন্ত যে বাঁচবে, সে-ই বিজয়ী!</p>
+  <div class="keys">
+    <b>WASD</b> চলাফেরা &nbsp;•&nbsp; <b>মাউস</b> ঘোরানো &nbsp;•&nbsp; <b>ক্লিক/ট্যাপ</b> গুলি &nbsp;•&nbsp; <b>R</b> রিলোড<br>
+    <b>E</b> লুট নেওয়া &nbsp;•&nbsp; <b>1/2</b> অস্ত্র বদল &nbsp;•&nbsp; <b>H</b> মেডকিট &nbsp;•&nbsp; <b>Shift</b> দৌড়ানো<br>
+    মোবাইলে: বাম জয়স্টিক চলাফেরা, ডান জয়স্টিক টার্গেট, 🔥 গুলি
+  </div>
+  <button class="btn" id="startBtn">খেলা শুরু করুন</button>
+  <div class="tagline">Z ROYALE • সম্পূর্ণ নিজস্ব ডিজাইন — কোনো বাহ্যিক গেমের অ্যাসেট ব্যবহার করা হয়নি</div>
+</div>
+<div class="screen" id="deathScreen">
+  <h1>আপনি বাদ পড়েছেন</h1>
+  <div id="resultStats"></div>
+  <button class="btn" id="retryBtn">আবার খেলুন</button>
+</div>
+<div class="screen" id="winScreen">
+  <h1>বিজয়!</h1>
+  <h2>সবাইকে হটিয়ে শেষ পর্যন্ত বেঁচে আছেন!</h2>
+  <div id="winStats"></div>
+  <button class="btn" id="againBtn">নতুন ম্যাচ</button>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

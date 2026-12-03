@@ -1,0 +1,939 @@
+'use strict';
+/* ============================================================
+   ZONE ROYALE - 3D Battle Royale prototype
+   Core: loot, inventory, weapons, shrinking safe zone, bots,
+   match-end rules, mobile touch controls. All assets original.
+   ============================================================ */
+
+var IS_TOUCH = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+var MAP_SIZE = 480;
+var HALF = MAP_SIZE / 2;
+var BOT_COUNT = 29;
+
+/* ---------- helpers ---------- */
+function rand(a, b) { return a + Math.random() * (b - a); }
+function randi(a, b) { return Math.floor(rand(a, b + 1)); }
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function dist2d(ax, az, bx, bz) { return Math.hypot(ax - bx, az - bz); }
+
+/* ---------- renderer / scene ---------- */
+var canvas = document.getElementById('game');
+var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+var scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9fc4e0);
+scene.fog = new THREE.Fog(0x9fc4e0, 120, 420);
+
+var camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 900);
+
+var hemi = new THREE.HemisphereLight(0xbfd9ee, 0x3a4a2f, 0.9);
+scene.add(hemi);
+var sun = new THREE.DirectionalLight(0xfff2d9, 1.0);
+sun.position.set(120, 200, 80);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -260; sun.shadow.camera.right = 260;
+sun.shadow.camera.top = 260; sun.shadow.camera.bottom = -260;
+sun.shadow.camera.far = 600;
+scene.add(sun);
+
+/* ---------- world ---------- */
+var colliders = [];
+
+var groundMat = new THREE.MeshLambertMaterial({ color: 0x5c7a3f });
+var ground = new THREE.Mesh(new THREE.PlaneGeometry(MAP_SIZE, MAP_SIZE), groundMat);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+var water = new THREE.Mesh(new THREE.PlaneGeometry(MAP_SIZE * 3, MAP_SIZE * 3),
+  new THREE.MeshLambertMaterial({ color: 0x3a6ea8 }));
+water.rotation.x = -Math.PI / 2;
+water.position.y = -0.4;
+scene.add(water);
+
+function addBox(x, z, w, d, h, color, collide) {
+  var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d),
+    new THREE.MeshLambertMaterial({ color: color }));
+  m.position.set(x, h / 2, z);
+  m.castShadow = m.receiveShadow = true;
+  scene.add(m);
+  if (collide) colliders.push({ x: x, z: z, hx: w / 2 + 0.3, hz: d / 2 + 0.3 });
+  return m;
+}
+
+var wallColors = [0xb9a88f, 0x8f9aa6, 0xa3866f, 0x7f8b74, 0xc2b49a, 0x6f7f8f];
+function addBuilding(cx, cz) {
+  var w = rand(8, 16), d = rand(8, 16), h = rand(4, 9);
+  var c = wallColors[randi(0, wallColors.length - 1)];
+  addBox(cx, cz, w, d, h, c, true);
+  addBox(cx, cz, w + 0.8, d + 0.8, 0.5, 0x555c66, false).position.y = h + 0.25;
+  var door = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.4),
+    new THREE.MeshBasicMaterial({ color: 0x1c1f24 }));
+  door.position.set(cx, 1.2, cz + d / 2 + 0.06);
+  scene.add(door);
+  for (var i = -1; i <= 1; i += 2) {
+    var win = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.2),
+      new THREE.MeshBasicMaterial({ color: 0x35506b }));
+    win.position.set(cx + i * w * 0.28, h * 0.6, cz + d / 2 + 0.05);
+    scene.add(win);
+  }
+}
+
+function addTree(x, z) {
+  var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 3.4, 6),
+    new THREE.MeshLambertMaterial({ color: 0x6b4a2f }));
+  trunk.position.set(x, 1.7, z);
+  trunk.castShadow = true;
+  scene.add(trunk);
+  var crown = new THREE.Mesh(new THREE.SphereGeometry(rand(1.8, 2.8), 7, 6),
+    new THREE.MeshLambertMaterial({ color: 0x3f6b2d }));
+  crown.position.set(x, 4.2, z);
+  crown.castShadow = true;
+  scene.add(crown);
+  colliders.push({ x: x, z: z, hx: 0.7, hz: 0.7 });
+}
+
+function addRock(x, z) {
+  var s = rand(1, 2.4);
+  var m = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0),
+    new THREE.MeshLambertMaterial({ color: 0x8a8d90 }));
+  m.position.set(x, s * 0.5, z);
+  m.rotation.set(rand(0, 3), rand(0, 3), rand(0, 3));
+  m.castShadow = true;
+  scene.add(m);
+  colliders.push({ x: x, z: z, hx: s * 0.8, hz: s * 0.8 });
+}
+
+var towns = [];
+for (var t = 0; t < 6; t++) {
+  var tcx = rand(-HALF * 0.7, HALF * 0.7), tcz = rand(-HALF * 0.7, HALF * 0.7);
+  towns.push({ x: tcx, z: tcz });
+  var nb = randi(4, 7);
+  for (var bi = 0; bi < nb; bi++) addBuilding(tcx + rand(-22, 22), tcz + rand(-22, 22));
+}
+for (var lh = 0; lh < 14; lh++) addBuilding(rand(-HALF * 0.85, HALF * 0.85), rand(-HALF * 0.85, HALF * 0.85));
+for (var ti = 0; ti < 160; ti++) {
+  var tx = rand(-HALF * 0.95, HALF * 0.95), tz = rand(-HALF * 0.95, HALF * 0.95);
+  var nearB = false;
+  for (var ci = 0; ci < colliders.length; ci++) {
+    var cc = colliders[ci];
+    if (Math.abs(cc.x - tx) < 5 && Math.abs(cc.z - tz) < 5) { nearB = true; break; }
+  }
+  if (!nearB) addTree(tx, tz);
+}
+for (var ri = 0; ri < 50; ri++) addRock(rand(-HALF * 0.9, HALF * 0.9), rand(-HALF * 0.9, HALF * 0.9));
+
+/* ---------- weapons ---------- */
+var WEAPONS = {
+  pistol:  { name: 'পিস্তল', dmg: 18, rpm: 300, mag: 12, reload: 1.4, spread: 0.018, range: 70, auto: false, ammoType: 'light' },
+  smg:     { name: 'এসএমজি', dmg: 13, rpm: 780, mag: 30, reload: 2.0, spread: 0.035, range: 60, auto: true, ammoType: 'light' },
+  rifle:   { name: 'অ্যাসল্ট রাইফেল', dmg: 26, rpm: 540, mag: 30, reload: 2.3, spread: 0.022, range: 140, auto: true, ammoType: 'heavy' },
+  shotgun: { name: 'শটগান', dmg: 11, rpm: 70, mag: 6, reload: 2.6, spread: 0.09, range: 26, auto: false, pellets: 7, ammoType: 'shell' },
+  sniper:  { name: 'স্নাইপার', dmg: 78, rpm: 40, mag: 5, reload: 3.0, spread: 0.004, range: 300, auto: false, ammoType: 'heavy' }
+};
+var AMMO_CAP = { light: 240, heavy: 180, shell: 40 };
+
+/* ---------- audio (synthesized, original) ---------- */
+var AC = null;
+function audio() { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); return AC; }
+function playShot(type) {
+  try {
+    var ac = audio();
+    var buf = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.12), ac.sampleRate);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2.2);
+    var src = ac.createBufferSource(); src.buffer = buf;
+    var f = ac.createBiquadFilter(); f.type = 'lowpass';
+    f.frequency.value = type === 'sniper' ? 900 : type === 'shotgun' ? 700 : 1500;
+    var g = ac.createGain(); g.gain.value = type === 'sniper' ? 0.5 : 0.3;
+    src.connect(f); f.connect(g); g.connect(ac.destination);
+    src.start();
+  } catch (e) {}
+}
+function playHit() {
+  try {
+    var ac = audio(), o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'square'; o.frequency.value = 880;
+    g.gain.setValueAtTime(0.12, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.07);
+    o.connect(g); g.connect(ac.destination);
+    o.start(); o.stop(ac.currentTime + 0.08);
+  } catch (e) {}
+}
+
+/* ---------- entities ---------- */
+function makeCharacterMesh(color) {
+  var g = new THREE.Group();
+  var body = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 1.4, 8),
+    new THREE.MeshLambertMaterial({ color: color }));
+  body.position.y = 1.0; body.castShadow = true; g.add(body);
+  var head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8),
+    new THREE.MeshLambertMaterial({ color: 0xd9b38c }));
+  head.position.y = 1.85; head.castShadow = true; g.add(head);
+  var gun = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.9),
+    new THREE.MeshLambertMaterial({ color: 0x23262b }));
+  gun.position.set(0.32, 1.28, 0.55); g.add(gun);
+  g.userData.gun = gun;
+  return g;
+}
+
+var player = {
+  isPlayer: true, name: 'আপনি',
+  x: 0, z: 0, yaw: 0, pitch: -0.15,
+  hp: 100, armor: 0, alive: true,
+  weapons: [null, null], slot: 0,
+  ammo: { light: 60, heavy: 0, shell: 0 },
+  mags: {},
+  kills: 0, fireCd: 0, reloading: 0, healCd: 0, lastFireHeld: false,
+  meds: 0, speed: 6.4,
+  mesh: makeCharacterMesh(0x2f6fb2)
+};
+scene.add(player.mesh);
+player.mesh.visible = false;
+
+var bots = [];
+var BOT_NAMES = ['রাহুল', 'সাদিয়া', 'অর্ণব', 'মিতালি', 'কাব্য', 'নীলা', 'রোহন', 'তানিয়া', 'ইমরান', 'ঝিলম',
+  'অয়ন', 'শ্রেয়া', 'ফারহান', 'মৌমিতা', 'দেব', 'রিয়া', 'সায়ন', 'পূজা', 'নাফিস', 'লামিয়া', 'ভিক্টর', 'করিম',
+  'তামিম', 'নুসরাত', 'জুনায়েদ', 'অমৃতা', 'শাকিব', 'মিম', 'রায়হান'];
+var BOT_COLORS = [0xc0392b, 0x8e44ad, 0x16a085, 0xd35400, 0x2c3e50, 0x7f8c8d, 0xb8562f];
+
+function makeBot(i) {
+  var name = BOT_NAMES[i % BOT_NAMES.length] + (i >= BOT_NAMES.length ? ' ২' : '');
+  var b = {
+    isPlayer: false, name: name,
+    x: 0, z: 0, yaw: rand(0, Math.PI * 2),
+    hp: 100, armor: (randi(0, 1) ? randi(30, 70) : 0), alive: true,
+    weapon: ['pistol', 'smg', 'rifle', 'shotgun'][randi(0, 3)],
+    mag: 0, fireCd: 0, reloadT: 0, kills: 0,
+    state: 'loot', wanderX: 0, wanderZ: 0, thinkCd: 0,
+    mesh: makeCharacterMesh(BOT_COLORS[i % BOT_COLORS.length])
+  };
+  b.mag = WEAPONS[b.weapon].mag;
+  scene.add(b.mesh);
+  return b;
+}
+
+/* ---------- loot ---------- */
+var loot = [];
+var lootGeoSmall = new THREE.BoxGeometry(0.55, 0.35, 0.55);
+var MATS = {
+  weapon: new THREE.MeshLambertMaterial({ color: 0xffd76a }),
+  armor: new THREE.MeshLambertMaterial({ color: 0x54a0ff }),
+  med: new THREE.MeshLambertMaterial({ color: 0x2ecc71 }),
+  ammo: new THREE.MeshLambertMaterial({ color: 0xb0b7bd })
+};
+var LOOT_LABEL = { weapon: 'অস্ত্র', armor: 'আর্মার', med: 'মেডকিট', ammo: 'গুলি' };
+
+function spawnLoot(x, z, kind, item) {
+  var m = new THREE.Mesh(lootGeoSmall, MATS[kind]);
+  m.position.set(x, 0.5, z);
+  m.castShadow = true;
+  scene.add(m);
+  var beam = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 5, 8, 1, true),
+    new THREE.MeshBasicMaterial({ color: MATS[kind].color, transparent: true, opacity: 0.18, side: THREE.DoubleSide }));
+  beam.position.set(x, 2.5, z);
+  scene.add(beam);
+  loot.push({ x: x, z: z, kind: kind, item: item, mesh: m, beam: beam, taken: false });
+}
+
+function randomLootAt(x, z) {
+  var r = Math.random();
+  if (r < 0.45) {
+    var wk = ['pistol', 'pistol', 'smg', 'smg', 'rifle', 'shotgun', 'rifle', 'sniper'][randi(0, 7)];
+    spawnLoot(x, z, 'weapon', wk);
+  } else if (r < 0.62) spawnLoot(x, z, 'armor', 'vest');
+  else if (r < 0.8) spawnLoot(x, z, 'med', 'medkit');
+  else spawnLoot(x, z, 'ammo', ['light', 'heavy', 'shell'][randi(0, 2)]);
+}
+
+function populateLoot() {
+  for (var i = 0; i < towns.length; i++) {
+    var t = towns[i];
+    for (var j = 0; j < 7; j++) randomLootAt(t.x + rand(-26, 26), t.z + rand(-26, 26));
+  }
+  for (var k = 0; k < 70; k++) randomLootAt(rand(-HALF * 0.9, HALF * 0.9), rand(-HALF * 0.9, HALF * 0.9));
+}
+
+/* ---------- zone ---------- */
+var PHASES = [
+  { wait: 20, shrink: 22, r: 0.62, dps: 2 },
+  { wait: 18, shrink: 20, r: 0.40, dps: 4 },
+  { wait: 15, shrink: 16, r: 0.24, dps: 8 },
+  { wait: 12, shrink: 14, r: 0.12, dps: 14 },
+  { wait: 10, shrink: 12, r: 0.05, dps: 22 },
+  { wait: 8, shrink: 10, r: 0.02, dps: 30 }
+];
+var zone = { cx: 0, cz: 0, r: HALF * 1.15, tx: 0, tz: 0, tr: HALF * 1.15, phase: 0, timer: 12, waiting: true, dps: 1 };
+var zoneWall = new THREE.Mesh(
+  new THREE.CylinderGeometry(1, 1, 60, 64, 1, true),
+  new THREE.MeshBasicMaterial({ color: 0x54a0ff, transparent: true, opacity: 0.22, side: THREE.DoubleSide })
+);
+zoneWall.position.y = 29;
+scene.add(zoneWall);
+
+function zoneCircle() {
+  var p = PHASES[zone.phase];
+  zone.tr = zone.r * p.r;
+  var maxOff = Math.max(0, zone.r - zone.tr);
+  var a = rand(0, Math.PI * 2), d = rand(0, maxOff);
+  zone.tx = clamp(zone.cx + Math.cos(a) * d, -HALF + zone.tr, HALF - zone.tr);
+  zone.tz = clamp(zone.cz + Math.sin(a) * d, -HALF + zone.tr, HALF - zone.tr);
+}
+
+function updateZone(dt) {
+  if (zone.phase >= PHASES.length) return;
+  zone.timer -= dt;
+  var p = PHASES[zone.phase];
+  if (zone.waiting) {
+    if (zone.timer <= 0) { zone.waiting = false; zone.timer = p.shrink; zoneCircle(); }
+  } else {
+    var k = clamp(dt / Math.max(0.001, p.shrink), 0, 1);
+    zone.cx += (zone.tx - zone.cx) * k;
+    zone.cz += (zone.tz - zone.cz) * k;
+    zone.r += (zone.tr - zone.r) * k;
+    if (zone.timer <= 0) {
+      zone.cx = zone.tx; zone.cz = zone.tz; zone.r = zone.tr;
+      zone.phase++; zone.waiting = true; zone.dps = p.dps;
+      zone.timer = zone.phase < PHASES.length ? PHASES[zone.phase].wait : 9999;
+      addFeed('⚠ সেফ জোন সংকুচিত হচ্ছে!');
+    }
+  }
+  zoneWall.position.x = zone.cx; zoneWall.position.z = zone.cz;
+  zoneWall.scale.set(zone.r, 1, zone.r);
+}
+
+/* ---------- tracers / collision ---------- */
+var tracers = [];
+function tracer(from, to, color) {
+  var g = new THREE.BufferGeometry().setFromPoints([from, to]);
+  var line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: color || 0xffe9a0, transparent: true, opacity: 0.85 }));
+  scene.add(line);
+  tracers.push({ line: line, life: 0.06 });
+}
+
+function resolveCollision(ent) {
+  for (var i = 0; i < colliders.length; i++) {
+    var c = colliders[i];
+    var dx = ent.x - c.x, dz = ent.z - c.z;
+    if (Math.abs(dx) < c.hx + 0.45 && Math.abs(dz) < c.hz + 0.45) {
+      var px = c.hx + 0.45 - Math.abs(dx), pz = c.hz + 0.45 - Math.abs(dz);
+      if (px < pz) ent.x = c.x + (dx >= 0 ? 1 : -1) * (c.hx + 0.45);
+      else ent.z = c.z + (dz >= 0 ? 1 : -1) * (c.hz + 0.45);
+    }
+  }
+  ent.x = clamp(ent.x, -HALF + 1, HALF - 1);
+  ent.z = clamp(ent.z, -HALF + 1, HALF - 1);
+}
+
+/* ---------- combat ---------- */
+function eyePos(ent) { return new THREE.Vector3(ent.x, 1.5, ent.z); }
+
+function hitscan(shooter, dir, weapon, targets, perpLimit) {
+  var origin = eyePos(shooter);
+  var maxRange = weapon.range;
+  var best = null, bestT = maxRange;
+  for (var i = 0; i < targets.length; i++) {
+    var t = targets[i];
+    var tp = new THREE.Vector3(t.x, 1.1, t.z);
+    var to = tp.clone().sub(origin);
+    var proj = to.dot(dir);
+    if (proj < 0 || proj > bestT) continue;
+    var perp = to.clone().sub(dir.clone().multiplyScalar(proj)).length();
+    if (perp < (perpLimit || 0.75)) { best = t; bestT = proj; }
+  }
+  var wallT = maxRange;
+  var blocked = false;
+  for (var s = 1.2; s < Math.min(bestT, maxRange); s += 1.2) {
+    var px = origin.x + dir.x * s, pz = origin.z + dir.z * s;
+    for (var ci = 0; ci < colliders.length; ci++) {
+      var c = colliders[ci];
+      if (px > c.x - c.hx && px < c.x + c.hx && pz > c.z - c.hz && pz < c.z + c.hz) { blocked = true; break; }
+    }
+    if (blocked) { wallT = s; break; }
+  }
+  var hitT = Math.min(bestT, wallT);
+  var end = origin.clone().add(dir.clone().multiplyScalar(hitT));
+  tracer(origin.clone().add(new THREE.Vector3(0, -0.15, 0)), end);
+  if (best && bestT <= wallT) { applyDamage(best, weapon.dmg, shooter); return true; }
+  return false;
+}
+
+function applyDamage(target, dmg, shooter) {
+  if (!target.alive) return;
+  if (target.armor > 0) {
+    var absorbed = Math.min(target.armor, dmg * 0.5);
+    target.armor -= absorbed;
+    dmg -= absorbed;
+  }
+  target.hp -= dmg;
+  if (shooter && shooter.isPlayer) {
+    playHit();
+    var hm = document.getElementById('hitmarker');
+    hm.style.opacity = 1;
+    setTimeout(function () { hm.style.opacity = 0; }, 90);
+  }
+  if (target.isPlayer) {
+    var df = document.getElementById('damageFlash');
+    df.style.opacity = 0.85;
+    setTimeout(function () { df.style.opacity = 0; }, 180);
+  }
+  if (target.hp <= 0) killEntity(target, shooter);
+}
+
+function killEntity(t, killer) {
+  t.alive = false; t.hp = 0;
+  t.mesh.rotation.z = Math.PI / 2;
+  t.mesh.position.y = 0.4;
+  if (killer) killer.kills++;
+  var kn = killer ? killer.name : 'জোন';
+  addFeed('💀 ' + kn + ' → ' + t.name);
+  if (killer && killer.isPlayer) {
+    spawnLoot(t.x + rand(-1, 1), t.z + rand(-1, 1), 'ammo', ['light', 'heavy'][randi(0, 1)]);
+    if (Math.random() < 0.5) spawnLoot(t.x + rand(-2, 2), t.z + rand(-2, 2), 'med', 'medkit');
+  }
+  if (t.isPlayer) endMatch(false);
+  updateAliveHud();
+  checkWin();
+}
+
+function aliveCount() { return (player.alive ? 1 : 0) + bots.filter(function (b) { return b.alive; }).length; }
+function checkWin() { if (player.alive && bots.every(function (b) { return !b.alive; })) endMatch(true); }
+
+/* ---------- weapon logic ---------- */
+function aimDirOf(ent) {
+  if (ent.isPlayer) {
+    return new THREE.Vector3(
+      Math.sin(player.yaw) * Math.cos(player.pitch),
+      Math.sin(player.pitch),
+      Math.cos(player.yaw) * Math.cos(player.pitch)
+    ).normalize();
+  }
+  return new THREE.Vector3(player.x - ent.x, 0.1, player.z - ent.z).normalize();
+}
+
+function fireWeapon(ent, weaponKey) {
+  var w = WEAPONS[weaponKey];
+  if (ent.fireCd > 0 || ent.reloading > 0) return;
+  if (ent.isPlayer) {
+    if ((player.mags[weaponKey] || 0) <= 0) { startReload(player, weaponKey); return; }
+  } else if (ent.mag <= 0) { ent.reloadT = w.reload; return; }
+
+  ent.fireCd = 60 / w.rpm;
+  if (ent.isPlayer) player.mags[weaponKey]--;
+  else ent.mag--;
+
+  playShot(weaponKey);
+  var dir0 = aimDirOf(ent);
+  var targets = ent.isPlayer
+    ? bots.filter(function (b) { return b.alive; })
+    : (player.alive ? [player] : []);
+  var shots = w.pellets || 1;
+  for (var i = 0; i < shots; i++) {
+    var dir = dir0.clone();
+    dir.x += rand(-w.spread, w.spread);
+    dir.y += rand(-w.spread, w.spread) * 0.4;
+    dir.z += rand(-w.spread, w.spread);
+    dir.normalize();
+    hitscan(ent, dir, w, targets, ent.isPlayer ? 0.75 : 0.8);
+  }
+}
+
+function startReload(ent, weaponKey) {
+  var w = WEAPONS[weaponKey];
+  if (ent.isPlayer) {
+    if (ent.reloading > 0) return;
+    var cur = player.mags[weaponKey] || 0;
+    if (cur >= w.mag || player.ammo[w.ammoType] <= 0) return;
+    ent.reloading = w.reload;
+  } else {
+    if (ent.reloadT > 0 || ent.mag >= w.mag) return;
+    ent.reloadT = w.reload;
+  }
+}
+
+function finishReloadPlayer(weaponKey) {
+  var w = WEAPONS[weaponKey];
+  var cur = player.mags[weaponKey] || 0;
+  var take = Math.min(w.mag - cur, player.ammo[w.ammoType]);
+  player.mags[weaponKey] = cur + take;
+  player.ammo[w.ammoType] -= take;
+}
+
+/* ---------- input ---------- */
+var keys = {};
+addEventListener('keydown', function (e) {
+  keys[e.code] = true;
+  if (matchState !== 'running' || !player.alive) return;
+  var w = player.weapons[player.slot];
+  if (e.code === 'KeyR' && w) startReload(player, w);
+  if (e.code === 'Digit1') switchSlot(0);
+  if (e.code === 'Digit2') switchSlot(1);
+  if (e.code === 'KeyE') tryPickup();
+  if (e.code === 'KeyH') useMed();
+});
+addEventListener('keyup', function (e) { keys[e.code] = false; });
+
+var mouseDown = false;
+canvas.addEventListener('mousedown', function (e) {
+  if (!IS_TOUCH && e.button === 0) { mouseDown = true; audio(); }
+});
+addEventListener('mouseup', function () { mouseDown = false; });
+addEventListener('mousemove', function (e) {
+  if (!IS_TOUCH && document.pointerLockElement === canvas) {
+    player.yaw -= e.movementX * 0.0023;
+    player.pitch = clamp(player.pitch - e.movementY * 0.0023, -1.1, 1.1);
+  }
+});
+canvas.addEventListener('click', function () {
+  if (!IS_TOUCH && matchState === 'running' && document.pointerLockElement !== canvas) canvas.requestPointerLock();
+});
+
+function currentWeapon() { return player.weapons[player.slot]; }
+function switchSlot(s) {
+  if (s !== player.slot && player.weapons[s]) {
+    player.slot = s; player.reloading = 0;
+    player.fireCd = Math.max(player.fireCd, 0.25);
+    updateHud();
+  }
+}
+
+function tryPickup() {
+  var bestI = -1, bestD = 2.6;
+  for (var i = 0; i < loot.length; i++) {
+    var L = loot[i];
+    if (L.taken) continue;
+    var d = dist2d(player.x, player.z, L.x, L.z);
+    if (d < bestD) { bestD = d; bestI = i; }
+  }
+  if (bestI < 0) return;
+  var L = loot[bestI];
+  if (L.kind === 'weapon') {
+    var empty = -1;
+    for (var s = 0; s < 2; s++) if (!player.weapons[s]) { empty = s; break; }
+    if (empty >= 0) {
+      player.weapons[empty] = L.item;
+      player.mags[L.item] = WEAPONS[L.item].mag;
+      if (!player.weapons[player.slot]) player.slot = empty;
+    } else {
+      player.weapons[player.slot] = L.item;
+      player.mags[L.item] = WEAPONS[L.item].mag;
+    }
+  } else if (L.kind === 'armor') {
+    player.armor = Math.min(100, player.armor + randi(40, 70));
+  } else if (L.kind === 'med') {
+    player.meds = Math.min(5, player.meds + 1);
+  } else if (L.kind === 'ammo') {
+    var add = { light: 40, heavy: 30, shell: 12 }[L.item];
+    player.ammo[L.item] = Math.min(AMMO_CAP[L.item], player.ammo[L.item] + add);
+  }
+  L.taken = true;
+  scene.remove(L.mesh); scene.remove(L.beam);
+  updateHud();
+}
+
+function useMed() {
+  if (player.meds > 0 && player.hp < 100 && player.healCd <= 0) {
+    player.meds--;
+    player.hp = Math.min(100, player.hp + 45);
+    player.healCd = 1.2;
+    updateHud();
+  }
+}
+
+/* ---------- touch controls ---------- */
+var touchState = { moveX: 0, moveY: 0, firing: false };
+function setupJoystick(elId, knobId, cb) {
+  var el = document.getElementById(elId), knob = document.getElementById(knobId);
+  var activeId = null, cx = 0, cy = 0;
+  var R = 40;
+  el.addEventListener('touchstart', function (e) {
+    e.preventDefault(); audio();
+    var t = e.changedTouches[0];
+    activeId = t.identifier;
+    var r = el.getBoundingClientRect();
+    cx = r.left + r.width / 2; cy = r.top + r.height / 2;
+  }, { passive: false });
+  el.addEventListener('touchmove', function (e) {
+    e.preventDefault();
+    for (var i = 0; i < e.changedTouches.length; i++) {
+      var t = e.changedTouches[i];
+      if (t.identifier === activeId) {
+        var dx = t.clientX - cx, dy = t.clientY - cy;
+        var len = Math.hypot(dx, dy);
+        if (len > R) { dx = dx / len * R; dy = dy / len * R; }
+        knob.style.transform = 'translate(calc(-50% + ' + dx + 'px), calc(-50% + ' + dy + 'px))';
+        cb(dx / R, dy / R);
+      }
+    }
+  }, { passive: false });
+  function end(e) {
+    for (var i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === activeId) {
+        activeId = null;
+        knob.style.transform = 'translate(-50%,-50%)';
+        cb(0, 0);
+      }
+    }
+  }
+  el.addEventListener('touchend', end);
+  el.addEventListener('touchcancel', end);
+}
+setupJoystick('joyL', 'knobL', function (x, y) { touchState.moveX = x; touchState.moveY = y; });
+setupJoystick('joyR', 'knobR', function (x, y) {
+  if (Math.hypot(x, y) > 0.25) {
+    player.yaw -= x * 0.05;
+    player.pitch = clamp(player.pitch - y * 0.03, -1.1, 1.1);
+  }
+});
+document.getElementById('btnFire').addEventListener('touchstart', function (e) { e.preventDefault(); audio(); touchState.firing = true; }, { passive: false });
+document.getElementById('btnFire').addEventListener('touchend', function () { touchState.firing = false; });
+document.getElementById('btnAct').addEventListener('touchstart', function (e) { e.preventDefault(); tryPickup(); }, { passive: false });
+document.getElementById('btnHeal').addEventListener('touchstart', function (e) { e.preventDefault(); useMed(); }, { passive: false });
+
+/* ---------- bot AI ---------- */
+var perfNow = 0;
+function botThink(b, dt) {
+  b.thinkCd -= dt;
+  var inZone = dist2d(b.x, b.z, zone.cx, zone.cz) < zone.r * 0.9;
+
+  var target = null, bestD = 55;
+  var enemies = [];
+  if (player.alive) enemies.push(player);
+  for (var i = 0; i < bots.length; i++) if (bots[i] !== b && bots[i].alive) enemies.push(bots[i]);
+  for (var j = 0; j < enemies.length; j++) {
+    var d = dist2d(b.x, b.z, enemies[j].x, enemies[j].z);
+    if (d < bestD) { bestD = d; target = enemies[j]; }
+  }
+
+  if (!inZone) {
+    var a = Math.atan2(zone.cx - b.x, zone.cz - b.z);
+    b.x += Math.sin(a) * 5.2 * dt;
+    b.z += Math.cos(a) * 5.2 * dt;
+    b.yaw = a;
+    b.state = 'rotate';
+    if (b.thinkCd <= 0) b.thinkCd = 0.8;
+  } else if (target && bestD < 45) {
+    b.state = 'fight';
+    b.yaw = Math.atan2(target.x - b.x, target.z - b.z);
+    var strafe = Math.sin(perfNow * 1.7 + b.x) > 0 ? 1 : -1;
+    var moveA = b.yaw + strafe * 1.2;
+    var sp = bestD > 14 ? 4.6 : 2.4;
+    if (bestD < 7) { moveA = b.yaw + Math.PI; sp = 3; }
+    b.x += Math.sin(moveA) * sp * dt;
+    b.z += Math.cos(moveA) * sp * dt;
+    b.fireCd -= dt;
+    if (b.reloadT > 0) {
+      b.reloadT -= dt;
+      if (b.reloadT <= 0) b.mag = WEAPONS[b.weapon].mag;
+    } else if (b.fireCd <= 0) {
+      if (b.mag <= 0) b.reloadT = WEAPONS[b.weapon].reload;
+      else {
+        b.fireCd = 60 / WEAPONS[b.weapon].rpm * rand(2.5, 4.5);
+        var w = WEAPONS[b.weapon];
+        var dir = new THREE.Vector3(target.x - b.x, 0.1, target.z - b.z).normalize();
+        var shots = w.pellets || 1;
+        var targets = [];
+        if (player.alive) targets.push(player);
+        for (var q = 0; q < bots.length; q++) if (bots[q] !== b && bots[q].alive) targets.push(bots[q]);
+        for (var s2 = 0; s2 < shots; s2++) {
+          var dd = dir.clone();
+          dd.x += rand(-0.06, 0.06); dd.z += rand(-0.06, 0.06);
+          dd.normalize();
+          hitscan(b, dd, w, targets, 0.8);
+        }
+      }
+    }
+  } else {
+    if (b.thinkCd <= 0) {
+      b.thinkCd = rand(2, 5);
+      var tw = towns[randi(0, towns.length - 1)];
+      var gx, gz;
+      if (Math.random() < 0.5) { gx = tw.x + rand(-20, 20); gz = tw.z + rand(-20, 20); }
+      else { gx = clamp(zone.cx + rand(-zone.r, zone.r) * 0.7, -HALF + 2, HALF - 2); gz = clamp(zone.cz + rand(-zone.r, zone.r) * 0.7, -HALF + 2, HALF - 2); }
+      if (dist2d(gx, gz, zone.cx, zone.cz) < zone.r) { b.wanderX = gx; b.wanderZ = gz; }
+      else { b.wanderX = zone.cx; b.wanderZ = zone.cz; }
+    }
+    var wd = dist2d(b.x, b.z, b.wanderX, b.wanderZ);
+    if (wd > 2) {
+      var wa = Math.atan2(b.wanderX - b.x, b.wanderZ - b.z);
+      b.x += Math.sin(wa) * 4.6 * dt;
+      b.z += Math.cos(wa) * 4.6 * dt;
+      b.yaw = wa;
+    }
+    for (var li = 0; li < loot.length; li++) {
+      var L = loot[li];
+      if (L.taken) continue;
+      if (dist2d(b.x, b.z, L.x, L.z) < 2) {
+        L.taken = true; scene.remove(L.mesh); scene.remove(L.beam);
+        if (L.kind === 'armor') b.armor = Math.min(100, b.armor + 50);
+        if (L.kind === 'med') b.hp = Math.min(100, b.hp + 40);
+        if (L.kind === 'weapon' && Math.random() < 0.5) { b.weapon = L.item; b.mag = WEAPONS[L.item].mag; }
+        break;
+      }
+    }
+  }
+  resolveCollision(b);
+}
+
+/* ---------- HUD ---------- */
+function addFeed(txt) {
+  var kf = document.getElementById('killfeed');
+  var d = document.createElement('div');
+  d.textContent = txt;
+  kf.insertBefore(d, kf.firstChild);
+  setTimeout(function () { d.remove(); }, 5200);
+  while (kf.children.length > 5) kf.removeChild(kf.lastChild);
+}
+function weaponLabel(key) { return key ? WEAPONS[key].name : 'খালি'; }
+function updateHud() {
+  var $ = function (id) { return document.getElementById(id); };
+  $('hpFill').style.width = clamp(player.hp, 0, 100) + '%';
+  $('hpTxt').textContent = Math.ceil(clamp(player.hp, 0, 100));
+  $('armorFill').style.width = clamp(player.armor, 0, 100) + '%';
+  $('armorTxt').textContent = Math.ceil(player.armor);
+  var w = currentWeapon();
+  if (w) {
+    var W = WEAPONS[w];
+    $('ammoBox').innerHTML = (player.mags[w] || 0) + ' <small>/ ' + player.ammo[W.ammoType] + '</small>';
+  } else {
+    $('ammoBox').innerHTML = '— <small>অস্ত্র নেই</small>';
+  }
+  $('slot1').querySelector('.wname').textContent = weaponLabel(player.weapons[0]);
+  $('slot2').querySelector('.wname').textContent = weaponLabel(player.weapons[1]);
+  $('slot1').classList.toggle('active', player.slot === 0);
+  $('slot2').classList.toggle('active', player.slot === 1);
+  $('killNum').textContent = player.kills;
+}
+function updateAliveHud() { document.getElementById('aliveNum').textContent = aliveCount(); }
+
+/* ---------- minimap ---------- */
+var mm = document.getElementById('minimap'), mmx = mm.getContext('2d');
+function drawMinimap() {
+  var S = 140, k = S / MAP_SIZE;
+  mmx.clearRect(0, 0, S, S);
+  mmx.fillStyle = '#22331f';
+  mmx.fillRect(0, 0, S, S);
+  mmx.fillStyle = '#7a7f6a';
+  for (var i = 0; i < towns.length; i++) mmx.fillRect(S / 2 + towns[i].x * k - 2, S / 2 + towns[i].z * k - 2, 4, 4);
+  mmx.strokeStyle = '#54a0ff'; mmx.lineWidth = 1.5;
+  mmx.beginPath();
+  mmx.arc(S / 2 + zone.cx * k, S / 2 + zone.cz * k, zone.r * k, 0, Math.PI * 2);
+  mmx.stroke();
+  if (!zone.waiting && zone.phase < PHASES.length) {
+    mmx.strokeStyle = '#ffffff'; mmx.setLineDash([2, 2]);
+    mmx.beginPath();
+    mmx.arc(S / 2 + zone.tx * k, S / 2 + zone.tz * k, zone.tr * k, 0, Math.PI * 2);
+    mmx.stroke();
+    mmx.setLineDash([]);
+  }
+  mmx.fillStyle = '#ffd76a';
+  for (var l = 0; l < loot.length; l++) {
+    if (!loot[l].taken) mmx.fillRect(S / 2 + loot[l].x * k - 1, S / 2 + loot[l].z * k - 1, 2, 2);
+  }
+  if (player.alive) {
+    mmx.fillStyle = '#4cd137';
+    mmx.beginPath();
+    mmx.arc(S / 2 + player.x * k, S / 2 + player.z * k, 3, 0, Math.PI * 2);
+    mmx.fill();
+  }
+}
+
+/* ---------- camera ---------- */
+function updateCamera() {
+  var eyeY = 1.62, back = 4.2;
+  var cx = player.x - Math.sin(player.yaw) * Math.cos(player.pitch) * back;
+  var cy = eyeY - Math.sin(player.pitch) * back + 1.0;
+  var cz = player.z - Math.cos(player.yaw) * Math.cos(player.pitch) * back;
+  camera.position.set(cx, Math.max(0.6, cy), cz);
+  camera.lookAt(new THREE.Vector3(
+    player.x + Math.sin(player.yaw) * 8,
+    eyeY + Math.sin(player.pitch) * 8,
+    player.z + Math.cos(player.yaw) * 8
+  ));
+  player.mesh.visible = false;
+}
+
+/* ---------- match flow ---------- */
+var matchState = 'lobby';
+
+function startMatch() {
+  player.x = rand(-HALF * 0.6, HALF * 0.6); player.z = rand(-HALF * 0.6, HALF * 0.6);
+  player.yaw = rand(0, Math.PI * 2); player.pitch = -0.1;
+  player.hp = 100; player.armor = 0; player.alive = true;
+  player.weapons = [null, null]; player.slot = 0;
+  player.ammo = { light: 60, heavy: 0, shell: 0 };
+  player.mags = {}; player.kills = 0; player.reloading = 0; player.fireCd = 0;
+  player.meds = 1;
+  player.mesh.visible = false;
+
+  for (var i = 0; i < bots.length; i++) scene.remove(bots[i].mesh);
+  bots.length = 0;
+  for (var j = 0; j < BOT_COUNT; j++) {
+    var b = makeBot(j);
+    var tries = 0;
+    do {
+      b.x = rand(-HALF * 0.8, HALF * 0.8); b.z = rand(-HALF * 0.8, HALF * 0.8);
+      tries++;
+    } while (dist2d(b.x, b.z, player.x, player.z) < 60 && tries < 30);
+    bots.push(b);
+  }
+
+  for (var l = 0; l < loot.length; l++) { scene.remove(loot[l].mesh); scene.remove(loot[l].beam); }
+  loot.length = 0;
+  populateLoot();
+
+  zone.cx = 0; zone.cz = 0; zone.r = HALF * 1.15;
+  zone.phase = 0; zone.waiting = true; zone.timer = PHASES[0].wait; zone.dps = 1;
+
+  document.getElementById('killfeed').innerHTML = '';
+  document.getElementById('startScreen').style.display = 'none';
+  document.getElementById('deathScreen').style.display = 'none';
+  document.getElementById('winScreen').style.display = 'none';
+  document.getElementById('hud').style.display = 'block';
+  document.getElementById('touchUI').style.display = IS_TOUCH ? 'block' : 'none';
+  matchState = 'running';
+  updateHud(); updateAliveHud();
+  addFeed('🪂 ম্যাচ শুরু! লুট সংগ্রহ করুন');
+}
+
+function endMatch(won) {
+  if (matchState !== 'running') return;
+  matchState = 'over';
+  if (document.exitPointerLock) document.exitPointerLock();
+  document.getElementById('hud').style.display = 'none';
+  var rank = won ? 1 : aliveCount() + 1;
+  var stats = 'র‍্যাঙ্ক: <b>#' + rank + '</b> &nbsp;•&nbsp; কিল: <b>' + player.kills + '</b> &nbsp;•&nbsp; মোট খেলোয়াড়: 30';
+  if (won) {
+    document.getElementById('winStats').innerHTML = stats;
+    document.getElementById('winScreen').style.display = 'flex';
+  } else {
+    document.getElementById('resultStats').innerHTML = stats;
+    document.getElementById('deathScreen').style.display = 'flex';
+  }
+}
+
+document.getElementById('startBtn').addEventListener('click', function () { audio(); startMatch(); });
+document.getElementById('retryBtn').addEventListener('click', startMatch);
+document.getElementById('againBtn').addEventListener('click', startMatch);
+
+/* ---------- main loop ---------- */
+var lastT = performance.now();
+var zoneUiCd = 0;
+
+function loop(t) {
+  requestAnimationFrame(loop);
+  var dt = Math.min(0.05, (t - lastT) / 1000);
+  lastT = t;
+  perfNow = t / 1000;
+  if (matchState !== 'running') { renderer.render(scene, camera); return; }
+
+  if (player.alive) {
+    var mx = 0, mz = 0;
+    if (keys.KeyW || keys.ArrowUp) mz += 1;
+    if (keys.KeyS || keys.ArrowDown) mz -= 1;
+    if (keys.KeyA || keys.ArrowLeft) mx -= 1;
+    if (keys.KeyD || keys.ArrowRight) mx += 1;
+    mx += touchState.moveX; mz += -touchState.moveY;
+    var len = Math.hypot(mx, mz);
+    if (len > 1) { mx /= len; mz /= len; }
+    var sprint = (keys.ShiftLeft || keys.ShiftRight) ? 1.45 : 1;
+    var sinY = Math.sin(player.yaw), cosY = Math.cos(player.yaw);
+    player.x += (sinY * mz + cosY * mx) * player.speed * sprint * dt;
+    player.z += (cosY * mz - sinY * mx) * player.speed * sprint * dt;
+    resolveCollision(player);
+
+    var w = currentWeapon();
+    player.fireCd -= dt;
+    if (player.reloading > 0) {
+      player.reloading -= dt;
+      if (player.reloading <= 0 && w) finishReloadPlayer(w);
+    } else if (w) {
+      var held = mouseDown || touchState.firing;
+      if (WEAPONS[w].auto) {
+        if (held) fireWeapon(player, w);
+      } else if (held && !player.lastFireHeld) {
+        fireWeapon(player, w);
+      }
+      if ((player.mags[w] || 0) <= 0 && held) startReload(player, w);
+      player.lastFireHeld = held;
+    }
+
+    player.healCd -= dt;
+
+    if (dist2d(player.x, player.z, zone.cx, zone.cz) > zone.r) {
+      player.hp -= zone.dps * dt;
+      if (player.hp <= 0) killEntity(player, null);
+    }
+
+    var near = null;
+    for (var n = 0; n < loot.length; n++) {
+      if (!loot[n].taken && dist2d(player.x, player.z, loot[n].x, loot[n].z) < 2.6) { near = loot[n]; break; }
+    }
+    var hintEl = document.getElementById('hint');
+    if (near) {
+      hintEl.style.display = 'block';
+      hintEl.textContent = near.kind === 'weapon' ? '[E] ' + WEAPONS[near.item].name + ' নিন' : '[E] ' + LOOT_LABEL[near.kind] + ' নিন';
+    } else hintEl.style.display = 'none';
+  }
+
+  for (var bi = 0; bi < bots.length; bi++) {
+    var b = bots[bi];
+    if (!b.alive) continue;
+    botThink(b, dt);
+    b.mesh.position.set(b.x, 0, b.z);
+    b.mesh.rotation.y = b.yaw;
+    if (dist2d(b.x, b.z, zone.cx, zone.cz) > zone.r) {
+      b.hp -= zone.dps * dt;
+      if (b.hp <= 0) killEntity(b, null);
+    }
+  }
+
+  updateZone(dt);
+
+  for (var tr = tracers.length - 1; tr >= 0; tr--) {
+    tracers[tr].life -= dt;
+    if (tracers[tr].life <= 0) {
+      scene.remove(tracers[tr].line);
+      tracers.splice(tr, 1);
+    }
+  }
+  for (var lo = 0; lo < loot.length; lo++) {
+    if (!loot[lo].taken) {
+      loot[lo].mesh.rotation.y += dt * 1.5;
+      loot[lo].mesh.position.y = 0.5 + Math.sin(perfNow * 2 + loot[lo].x) * 0.08;
+    }
+  }
+
+  zoneUiCd -= dt;
+  if (zoneUiCd <= 0) {
+    zoneUiCd = 0.25;
+    var $ = function (id) { return document.getElementById(id); };
+    var m = Math.max(0, Math.ceil(zone.timer));
+    if (zone.phase >= PHASES.length) {
+      $('zoneLabel').textContent = 'ফাইনাল জোন';
+      $('zoneTimer').textContent = '—';
+      $('zoneTimer').classList.remove('danger');
+    } else {
+      $('zoneLabel').textContent = zone.waiting ? 'জোন সংকুচিত হবে' : 'জোন সংকুচিত হচ্ছে';
+      $('zoneTimer').textContent = Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
+      $('zoneTimer').classList.toggle('danger', !zone.waiting);
+    }
+    updateHud();
+    drawMinimap();
+  }
+
+  updateCamera();
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(loop);
+
+addEventListener('resize', function () {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
