@@ -169,17 +169,68 @@ function playHit() {
 /* ---------- entities ---------- */
 function makeCharacterMesh(color) {
   var g = new THREE.Group();
-  var body = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 1.4, 8),
-    new THREE.MeshLambertMaterial({ color: color }));
-  body.position.y = 1.0; body.castShadow = true; g.add(body);
-  var head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8),
-    new THREE.MeshLambertMaterial({ color: 0xd9b38c }));
-  head.position.y = 1.85; head.castShadow = true; g.add(head);
-  var gun = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.9),
+  var skin = 0xd9b38c;
+  var pantsMat = new THREE.MeshLambertMaterial({ color: 0x39424e });
+  var shirtMat = new THREE.MeshLambertMaterial({ color: color });
+  var gearMat = new THREE.MeshLambertMaterial({ color: 0x272b31 });
+
+  function leg(x) {
+    var pivot = new THREE.Group();
+    pivot.position.set(x, 0.9, 0);
+    var m = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.85, 6), pantsMat);
+    m.position.y = -0.425; m.castShadow = true; pivot.add(m);
+    var boot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.34),
+      new THREE.MeshLambertMaterial({ color: 0x1b1e23 }));
+    boot.position.set(0, -0.82, 0.06); pivot.add(boot);
+    g.add(pivot);
+    return pivot;
+  }
+  var lLeg = leg(-0.17), rLeg = leg(0.17);
+
+  var torso = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.72, 0.3), shirtMat);
+  torso.position.y = 1.26; torso.castShadow = true; g.add(torso);
+  var vest = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.4, 0.34), gearMat);
+  vest.position.y = 1.3; vest.castShadow = true; g.add(vest);
+
+  function arm(x) {
+    var pivot = new THREE.Group();
+    pivot.position.set(x, 1.52, 0);
+    var m = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.62, 6), shirtMat);
+    m.position.y = -0.31; m.castShadow = true; pivot.add(m);
+    var hand = new THREE.Mesh(new THREE.SphereGeometry(0.075, 6, 6),
+      new THREE.MeshLambertMaterial({ color: skin }));
+    hand.position.y = -0.64; pivot.add(hand);
+    g.add(pivot);
+    return pivot;
+  }
+  var lArm = arm(-0.34), rArm = arm(0.34);
+  rArm.rotation.x = -1.35;
+
+  var head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8),
+    new THREE.MeshLambertMaterial({ color: skin }));
+  head.position.y = 1.86; head.castShadow = true; g.add(head);
+  var helmet = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+    new THREE.MeshLambertMaterial({ color: 0x3a4148 }));
+  helmet.position.y = 1.87; helmet.castShadow = true; g.add(helmet);
+
+  var gun = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.85),
     new THREE.MeshLambertMaterial({ color: 0x23262b }));
-  gun.position.set(0.32, 1.28, 0.55); g.add(gun);
-  g.userData.gun = gun;
+  gun.position.set(0.3, 1.3, 0.42); g.add(gun);
+
+  g.userData = { lLeg: lLeg, rLeg: rLeg, lArm: lArm, rArm: rArm, body: torso };
   return g;
+}
+
+function animateCharacter(mesh, moving, t, rate) {
+  var u = mesh.userData;
+  if (!u || !u.lLeg) return;
+  var r = rate || 9;
+  var s = moving ? Math.sin(t * r) * 0.6 : 0;
+  u.lLeg.rotation.x = s;
+  u.rLeg.rotation.x = -s;
+  u.lArm.rotation.x = -s * 0.6;
+  u.rArm.rotation.x = -1.35 - s * 0.12;
+  u.body.position.y = 1.26 + (moving ? Math.abs(Math.sin(t * r)) * 0.03 : 0);
 }
 
 var player = {
@@ -194,7 +245,6 @@ var player = {
   mesh: makeCharacterMesh(0x2f6fb2)
 };
 scene.add(player.mesh);
-player.mesh.visible = false;
 
 var bots = [];
 var BOT_NAMES = ['রাহুল', 'সাদিয়া', 'অর্ণব', 'মিতালি', 'কাব্য', 'নীলা', 'রোহন', 'তানিয়া', 'ইমরান', 'ঝিলম',
@@ -755,7 +805,6 @@ function updateCamera() {
     eyeY + Math.sin(player.pitch) * 8,
     player.z + Math.cos(player.yaw) * 8
   ));
-  player.mesh.visible = false;
 }
 
 /* ---------- match flow ---------- */
@@ -769,7 +818,6 @@ function startMatch() {
   player.ammo = { light: 60, heavy: 0, shell: 0 };
   player.mags = {}; player.kills = 0; player.reloading = 0; player.fireCd = 0;
   player.meds = 1;
-  player.mesh.visible = false;
 
   for (var i = 0; i < bots.length; i++) scene.remove(bots[i].mesh);
   bots.length = 0;
@@ -843,9 +891,13 @@ function loop(t) {
     if (len > 1) { mx /= len; mz /= len; }
     var sprint = (keys.ShiftLeft || keys.ShiftRight) ? 1.45 : 1;
     var sinY = Math.sin(player.yaw), cosY = Math.cos(player.yaw);
+    var prevPx = player.x, prevPz = player.z;
     player.x += (sinY * mz + cosY * mx) * player.speed * sprint * dt;
     player.z += (cosY * mz - sinY * mx) * player.speed * sprint * dt;
     resolveCollision(player);
+    player.mesh.position.set(player.x, 0, player.z);
+    player.mesh.rotation.y = player.yaw;
+    animateCharacter(player.mesh, Math.hypot(player.x - prevPx, player.z - prevPz) > 0.01, perfNow, sprint > 1 ? 13 : 9);
 
     var w = currentWeapon();
     player.fireCd -= dt;
@@ -884,9 +936,11 @@ function loop(t) {
   for (var bi = 0; bi < bots.length; bi++) {
     var b = bots[bi];
     if (!b.alive) continue;
+    var prevBx = b.x, prevBz = b.z;
     botThink(b, dt);
     b.mesh.position.set(b.x, 0, b.z);
     b.mesh.rotation.y = b.yaw;
+    animateCharacter(b.mesh, Math.hypot(b.x - prevBx, b.z - prevBz) > 0.01, perfNow + b.x * 0.7, 9);
     if (dist2d(b.x, b.z, zone.cx, zone.cz) > zone.r) {
       b.hp -= zone.dps * dt;
       if (b.hp <= 0) killEntity(b, null);
