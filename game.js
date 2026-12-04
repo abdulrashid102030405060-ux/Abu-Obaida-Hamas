@@ -167,10 +167,15 @@ function playHit() {
 }
 
 /* ---------- entities ---------- */
+var SKIN_TONES = [0xf1c7a5, 0xe0b48d, 0xd9b38c, 0xc79463, 0xa8734b, 0x8a5a3b, 0x6e452c];
+var SHIRT_TONES = [0x4a5d3a, 0x5c6b4a, 0x6b705c, 0x7a5c44, 0x8b6f47, 0x536878, 0x74504a, 0x3f4b54, 0x5d4a66, 0x2e4a4f];
+var PANTS_TONES = [0x39424e, 0x4a4a3f, 0x2f3a2f, 0x33383d, 0x54462f, 0x2b2f36];
+var HELMET_TONES = [0x3a4148, 0x2f3a2f, 0x4a4438, 0x33383d];
+
 function makeCharacterMesh(color) {
   var g = new THREE.Group();
-  var skin = 0xd9b38c;
-  var pantsMat = new THREE.MeshLambertMaterial({ color: 0x39424e });
+  var skin = SKIN_TONES[randi(0, SKIN_TONES.length - 1)];
+  var pantsMat = new THREE.MeshLambertMaterial({ color: PANTS_TONES[randi(0, PANTS_TONES.length - 1)] });
   var shirtMat = new THREE.MeshLambertMaterial({ color: color });
   var gearMat = new THREE.MeshLambertMaterial({ color: 0x272b31 });
 
@@ -209,9 +214,31 @@ function makeCharacterMesh(color) {
   var head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8),
     new THREE.MeshLambertMaterial({ color: skin }));
   head.position.y = 1.86; head.castShadow = true; g.add(head);
-  var helmet = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
-    new THREE.MeshLambertMaterial({ color: 0x3a4148 }));
-  helmet.position.y = 1.87; helmet.castShadow = true; g.add(helmet);
+
+  var eyeMat = new THREE.MeshLambertMaterial({ color: 0x1a1a1a });
+  var eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), eyeMat);
+  eyeL.position.set(-0.08, 1.9, 0.19); g.add(eyeL);
+  var eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), eyeMat);
+  eyeR.position.set(0.08, 1.9, 0.19); g.add(eyeR);
+  var nose = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.07, 0.05),
+    new THREE.MeshLambertMaterial({ color: skin }));
+  nose.position.set(0, 1.85, 0.21); g.add(nose);
+  var mouth = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.02, 0.03),
+    new THREE.MeshLambertMaterial({ color: 0x8a5a50 }));
+  mouth.position.set(0, 1.77, 0.2); g.add(mouth);
+
+  var headgear = new THREE.MeshLambertMaterial({ color: HELMET_TONES[randi(0, HELMET_TONES.length - 1)] });
+  if (Math.random() < 0.75) {
+    var helmet = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), headgear);
+    helmet.position.y = 1.87; helmet.castShadow = true; g.add(helmet);
+  } else {
+    var capTop = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.4), headgear);
+    capTop.position.y = 1.88; g.add(capTop);
+    var brim = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.03, 10), headgear);
+    brim.position.y = 1.94; g.add(brim);
+    var peak = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.03, 0.16), headgear);
+    peak.position.set(0, 1.94, 0.24); g.add(peak);
+  }
 
   var gun = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.85),
     new THREE.MeshLambertMaterial({ color: 0x23262b }));
@@ -250,7 +277,6 @@ var bots = [];
 var BOT_NAMES = ['রাহুল', 'সাদিয়া', 'অর্ণব', 'মিতালি', 'কাব্য', 'নীলা', 'রোহন', 'তানিয়া', 'ইমরান', 'ঝিলম',
   'অয়ন', 'শ্রেয়া', 'ফারহান', 'মৌমিতা', 'দেব', 'রিয়া', 'সায়ন', 'পূজা', 'নাফিস', 'লামিয়া', 'ভিক্টর', 'করিম',
   'তামিম', 'নুসরাত', 'জুনায়েদ', 'অমৃতা', 'শাকিব', 'মিম', 'রায়হান'];
-var BOT_COLORS = [0xc0392b, 0x8e44ad, 0x16a085, 0xd35400, 0x2c3e50, 0x7f8c8d, 0xb8562f];
 
 function makeBot(i) {
   var name = BOT_NAMES[i % BOT_NAMES.length] + (i >= BOT_NAMES.length ? ' ২' : '');
@@ -261,7 +287,7 @@ function makeBot(i) {
     weapon: ['pistol', 'smg', 'rifle', 'shotgun'][randi(0, 3)],
     mag: 0, fireCd: 0, reloadT: 0, kills: 0,
     state: 'loot', wanderX: 0, wanderZ: 0, thinkCd: 0,
-    mesh: makeCharacterMesh(BOT_COLORS[i % BOT_COLORS.length])
+    mesh: makeCharacterMesh(SHIRT_TONES[randi(0, SHIRT_TONES.length - 1)])
   };
   b.mag = WEAPONS[b.weapon].mag;
   scene.add(b.mesh);
@@ -357,6 +383,54 @@ function updateZone(dt) {
   zoneWall.scale.set(zone.r, 1, zone.r);
 }
 
+/* ---------- effects: blood, pools, muzzle flash ---------- */
+var effects = [];
+var bloodDrops = [];
+var bloodMat = new THREE.MeshBasicMaterial({ color: 0x8a1010, transparent: true, opacity: 0.9 });
+var poolMat = new THREE.MeshBasicMaterial({ color: 0x6e0c0c, transparent: true, opacity: 0.8 });
+var flashMat = new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0.95 });
+var bloodGeo = new THREE.SphereGeometry(0.06, 5, 4);
+var poolGeo = new THREE.CircleGeometry(1, 12);
+var flashGeo = new THREE.SphereGeometry(0.16, 6, 6);
+
+function spawnBloodBurst(x, z, big) {
+  var n = big ? 9 : 4;
+  for (var i = 0; i < n; i++) {
+    var m = new THREE.Mesh(bloodGeo, bloodMat.clone());
+    m.position.set(x, 1.2 + Math.random() * 0.5, z);
+    scene.add(m);
+    bloodDrops.push({
+      mesh: m,
+      vx: rand(-1.4, 1.4) * (big ? 1.4 : 1),
+      vy: rand(0.8, 2.6),
+      vz: rand(-1.4, 1.4) * (big ? 1.4 : 1),
+      life: rand(1.2, 2)
+    });
+  }
+}
+
+function spawnBloodPool(x, z) {
+  var m = new THREE.Mesh(poolGeo, poolMat.clone());
+  m.rotation.x = -Math.PI / 2;
+  m.rotation.z = rand(0, Math.PI * 2);
+  var r = rand(0.55, 0.95);
+  m.scale.set(r, r, r);
+  m.position.set(x + rand(-0.3, 0.3), 0.03, z + rand(-0.3, 0.3));
+  scene.add(m);
+  effects.push({ mesh: m, life: 25, fadeAfter: 15 });
+  if (effects.length > 45) {
+    var old = effects.shift();
+    scene.remove(old.mesh);
+  }
+}
+
+function spawnMuzzleFlash(x, y, z) {
+  var m = new THREE.Mesh(flashGeo, flashMat.clone());
+  m.position.set(x, y, z);
+  scene.add(m);
+  effects.push({ mesh: m, life: 0.05, fadeAfter: 99 });
+}
+
 /* ---------- tracers / collision ---------- */
 var tracers = [];
 function tracer(from, to, color) {
@@ -421,6 +495,7 @@ function applyDamage(target, dmg, shooter) {
     dmg -= absorbed;
   }
   target.hp -= dmg;
+  spawnBloodBurst(target.x, target.z, false);
   if (shooter && shooter.isPlayer) {
     playHit();
     var hm = document.getElementById('hitmarker');
@@ -439,6 +514,8 @@ function killEntity(t, killer) {
   t.alive = false; t.hp = 0;
   t.mesh.rotation.z = Math.PI / 2;
   t.mesh.position.y = 0.4;
+  spawnBloodBurst(t.x, t.z, true);
+  spawnBloodPool(t.x, t.z);
   if (killer) killer.kills++;
   var kn = killer ? killer.name : 'জোন';
   addFeed('💀 ' + kn + ' → ' + t.name);
@@ -478,6 +555,13 @@ function fireWeapon(ent, weaponKey) {
   else ent.mag--;
 
   playShot(weaponKey);
+  var originFx = eyePos(ent);
+  var dirFx = aimDirOf(ent);
+  spawnMuzzleFlash(
+    originFx.x + dirFx.x * 0.8,
+    originFx.y + dirFx.y * 0.8,
+    originFx.z + dirFx.z * 0.8
+  );
   var dir0 = aimDirOf(ent);
   var targets = ent.isPlayer
     ? bots.filter(function (b) { return b.alive; })
@@ -948,6 +1032,33 @@ function loop(t) {
   }
 
   updateZone(dt);
+
+  for (var bd = bloodDrops.length - 1; bd >= 0; bd--) {
+    var d = bloodDrops[bd];
+    d.life -= dt;
+    if (d.mesh.position.y > 0.06) {
+      d.vy -= 9.8 * dt;
+      d.mesh.position.x += d.vx * dt;
+      d.mesh.position.y += d.vy * dt;
+      d.mesh.position.z += d.vz * dt;
+      if (d.mesh.position.y <= 0.06) d.mesh.position.y = 0.06;
+    } else {
+      d.mesh.material.opacity = Math.max(0, d.life / 2 * 0.9);
+    }
+    if (d.life <= 0) {
+      scene.remove(d.mesh);
+      bloodDrops.splice(bd, 1);
+    }
+  }
+  for (var ef = effects.length - 1; ef >= 0; ef--) {
+    var e = effects[ef];
+    e.life -= dt;
+    if (e.life < e.fadeAfter) e.mesh.material.opacity = Math.max(0, e.mesh.material.opacity - dt * 0.25);
+    if (e.life <= 0) {
+      scene.remove(e.mesh);
+      effects.splice(ef, 1);
+    }
+  }
 
   for (var tr = tracers.length - 1; tr >= 0; tr--) {
     tracers[tr].life -= dt;
