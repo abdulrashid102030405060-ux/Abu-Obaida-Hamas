@@ -128,6 +128,182 @@ for (var ti = 0; ti < 160; ti++) {
 }
 for (var ri = 0; ri < 50; ri++) addRock(rand(-HALF * 0.9, HALF * 0.9), rand(-HALF * 0.9, HALF * 0.9));
 
+/* ---------- rural dressing: roads, dirt patches, bushes ---------- */
+var roadMat = new THREE.MeshLambertMaterial({ color: 0x8d8d85 });
+for (var rd = 0; rd < towns.length; rd++) {
+  var rA = towns[rd], rB = towns[(rd + 1) % towns.length];
+  var rLen = Math.hypot(rB.x - rA.x, rB.z - rA.z);
+  var road = new THREE.Mesh(new THREE.BoxGeometry(6, 0.05, rLen), roadMat);
+  road.position.set((rA.x + rB.x) / 2, 0.026, (rA.z + rB.z) / 2);
+  road.rotation.y = Math.atan2(rB.x - rA.x, rB.z - rA.z);
+  road.receiveShadow = true;
+  scene.add(road);
+}
+var dirtGeo = new THREE.CircleGeometry(1, 10);
+var dirtColors = [0x8a6f4d, 0x9c7f56, 0x7d6543];
+for (var dp = 0; dp < 60; dp++) {
+  var dirt = new THREE.Mesh(dirtGeo, new THREE.MeshLambertMaterial({ color: dirtColors[randi(0, 2)] }));
+  var dS = rand(2, 6);
+  dirt.scale.set(dS, dS, dS);
+  dirt.rotation.x = -Math.PI / 2;
+  dirt.rotation.z = rand(0, Math.PI * 2);
+  dirt.position.set(rand(-HALF * 0.9, HALF * 0.9), 0.015, rand(-HALF * 0.9, HALF * 0.9));
+  scene.add(dirt);
+}
+var bushGeo = new THREE.SphereGeometry(1, 7, 6);
+for (var bu = 0; bu < 120; bu++) {
+  var bush = new THREE.Mesh(bushGeo, new THREE.MeshLambertMaterial({ color: Math.random() < 0.5 ? 0x4a6b34 : 0x3f6b2d }));
+  var bS = rand(0.5, 1.0);
+  bush.scale.set(bS, bS * 0.65, bS);
+  bush.position.set(rand(-HALF * 0.95, HALF * 0.95), bS * 0.4, rand(-HALF * 0.95, HALF * 0.95));
+  bush.castShadow = true;
+  scene.add(bush);
+}
+
+/* ---------- old rusted vehicles (drivable) ---------- */
+var vehicles = [];
+var RUST_COLORS = [0x8a5a3a, 0x7d8a5a, 0x9a4f3d, 0x707068, 0x8a7040];
+function makeVehicleMesh(color) {
+  var g = new THREE.Group();
+  var bodyMat = new THREE.MeshLambertMaterial({ color: color });
+  var body = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.75, 4.2), bodyMat);
+  body.position.y = 0.85; body.castShadow = true; g.add(body);
+  var hood = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.25, 1.2), bodyMat);
+  hood.position.set(0, 1.32, 1.4); g.add(hood);
+  var cabin = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.6, 1.7),
+    new THREE.MeshLambertMaterial({ color: 0x3a3f45 }));
+  cabin.position.set(0, 1.5, -0.3); cabin.castShadow = true; g.add(cabin);
+  var windshield = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.5),
+    new THREE.MeshLambertMaterial({ color: 0x2b3540 }));
+  windshield.position.set(0, 1.5, 0.56); windshield.rotation.x = -0.25; g.add(windshield);
+  for (var r = 0; r < 3; r++) {
+    var rust = new THREE.Mesh(new THREE.BoxGeometry(rand(0.3, 0.6), rand(0.2, 0.4), rand(0.3, 0.6)),
+      new THREE.MeshLambertMaterial({ color: 0x5e3a26 }));
+    rust.position.set(rand(-0.9, 0.9), rand(0.6, 1.2), rand(-1.9, 1.9));
+    g.add(rust);
+  }
+  var wheels = [];
+  var wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.32, 10);
+  var wheelMat = new THREE.MeshLambertMaterial({ color: 0x1a1c1f });
+  var wpos = [[-1.0, 1.45], [1.0, 1.45], [-1.0, -1.45], [1.0, -1.45]];
+  for (var w = 0; w < 4; w++) {
+    var pivot = new THREE.Group();
+    pivot.position.set(wpos[w][0], 0.42, wpos[w][1]);
+    var wm = new THREE.Mesh(wheelGeo, wheelMat);
+    wm.rotation.z = Math.PI / 2;
+    wm.castShadow = true;
+    pivot.add(wm);
+    g.add(pivot);
+    wheels.push(pivot);
+  }
+  g.userData.wheels = wheels;
+  return g;
+}
+function spawnVehicle(x, z, rotY) {
+  var mesh = makeVehicleMesh(RUST_COLORS[randi(0, RUST_COLORS.length - 1)]);
+  mesh.position.set(x, 0, z);
+  mesh.rotation.y = rotY;
+  scene.add(mesh);
+  var v = { x: x, z: z, sx: x, sz: z, yaw: rotY, sy: rotY, speed: 0, occupied: false, mesh: mesh };
+  vehicles.push(v);
+  colliders.push({ x: x, z: z, hx: 1.4, hz: 2.4, v: v });
+}
+for (var vs = 0; vs < 12; vs++) {
+  var tV = towns[randi(0, towns.length - 1)];
+  var vx = 0, vz = 0, tries = 0, blocked = true;
+  while (tries < 30 && blocked) {
+    vx = tV.x + rand(-36, 36); vz = tV.z + rand(-36, 36);
+    tries++;
+    blocked = false;
+    for (var vc = 0; vc < colliders.length; vc++) {
+      var ccv = colliders[vc];
+      if (Math.abs(ccv.x - vx) < ccv.hx + 4.5 && Math.abs(ccv.z - vz) < ccv.hz + 4.5) { blocked = true; break; }
+    }
+  }
+  spawnVehicle(vx, vz, rand(0, Math.PI * 2));
+}
+
+function nearVehicle(r) {
+  var best = null, bd = r;
+  for (var i = 0; i < vehicles.length; i++) {
+    var v = vehicles[i];
+    if (v.occupied) continue;
+    var d = dist2d(player.x, player.z, v.x, v.z);
+    if (d < bd) { bd = d; best = v; }
+  }
+  return best;
+}
+function enterVehicle(v) {
+  player.inVehicle = v;
+  v.occupied = true;
+  player.mesh.visible = false;
+  player.reloading = 0;
+}
+function exitVehicle() {
+  var v = player.inVehicle;
+  if (!v) return;
+  v.occupied = false; v.speed = 0;
+  player.inVehicle = null;
+  player.x = v.x + Math.cos(v.yaw) * 2.3;
+  player.z = v.z - Math.sin(v.yaw) * 2.3;
+  resolveCollision(player);
+  player.mesh.visible = true;
+}
+function driveVehicle(v, dt) {
+  var acc = 0;
+  if (keys.KeyW || keys.ArrowUp) acc = 11;
+  else if (keys.KeyS || keys.ArrowDown) acc = -7;
+  if (touchState.moveY < -0.3) acc = 11 * Math.min(1, -touchState.moveY);
+  else if (touchState.moveY > 0.3) acc = -7 * Math.min(1, touchState.moveY);
+  v.speed += acc * dt;
+  v.speed *= (1 - 1.1 * dt);
+  v.speed = clamp(v.speed, -8, 16);
+
+  var steer = 0;
+  if (keys.KeyA || keys.ArrowLeft) steer = 1;
+  if (keys.KeyD || keys.ArrowRight) steer = -1;
+  if (Math.abs(touchState.moveX) > 0.25) steer = -touchState.moveX;
+  v.yaw += steer * 1.9 * dt * clamp(Math.abs(v.speed) / 6, 0, 1) * (v.speed < 0 ? -1 : 1);
+
+  v.x += Math.sin(v.yaw) * v.speed * dt;
+  v.z += Math.cos(v.yaw) * v.speed * dt;
+
+  for (var ci = 0; ci < colliders.length; ci++) {
+    var c = colliders[ci];
+    if (c.v === v) continue;
+    var dx = v.x - c.x, dz = v.z - c.z;
+    if (Math.abs(dx) < c.hx + 1.4 && Math.abs(dz) < c.hz + 1.4) {
+      var px = c.hx + 1.4 - Math.abs(dx), pz = c.hz + 1.4 - Math.abs(dz);
+      if (px < pz) v.x = c.x + (dx >= 0 ? 1 : -1) * (c.hx + 1.4);
+      else v.z = c.z + (dz >= 0 ? 1 : -1) * (c.hz + 1.4);
+      v.speed *= -0.25;
+    }
+  }
+  v.x = clamp(v.x, -HALF + 2, HALF - 2);
+  v.z = clamp(v.z, -HALF + 2, HALF - 2);
+
+  v.mesh.position.set(v.x, 0, v.z);
+  v.mesh.rotation.y = v.yaw;
+  var wheels = v.mesh.userData.wheels;
+  for (var wi = 0; wi < wheels.length; wi++) wheels[wi].rotation.x += (v.speed * dt) / 0.42;
+
+  player.x = v.x; player.z = v.z;
+
+  if (Math.abs(v.speed) > 5) {
+    for (var bi = 0; bi < bots.length; bi++) {
+      var b = bots[bi];
+      if (b.alive && dist2d(b.x, b.z, v.x, v.z) < 1.8) killEntity(b, player);
+    }
+  }
+}
+function interactAction() {
+  if (matchState !== 'running' || !player.alive) return;
+  if (player.inVehicle) { exitVehicle(); return; }
+  var v = nearVehicle(3.2);
+  if (v) { enterVehicle(v); return; }
+  tryPickup();
+}
+
 /* ---------- weapons ---------- */
 var WEAPONS = {
   pistol:  { name: 'পিস্তল', dmg: 18, rpm: 300, mag: 12, reload: 1.4, spread: 0.018, range: 70, auto: false, ammoType: 'light' },
@@ -267,7 +443,7 @@ var player = {
   weapons: [null, null], slot: 0,
   ammo: { light: 60, heavy: 0, shell: 0 },
   mags: {},
-  kills: 0, fireCd: 0, reloading: 0, healCd: 0, lastFireHeld: false,
+  kills: 0, fireCd: 0, reloading: 0, healCd: 0, lastFireHeld: false, inVehicle: null,
   meds: 0, speed: 6.4,
   mesh: makeCharacterMesh(0x2f6fb2)
 };
@@ -443,6 +619,10 @@ function tracer(from, to, color) {
 function resolveCollision(ent) {
   for (var i = 0; i < colliders.length; i++) {
     var c = colliders[i];
+    if (c.v) {
+      if (c.v.occupied) continue;
+      c.x = c.v.x; c.z = c.v.z;
+    }
     var dx = ent.x - c.x, dz = ent.z - c.z;
     if (Math.abs(dx) < c.hx + 0.45 && Math.abs(dz) < c.hz + 0.45) {
       var px = c.hx + 0.45 - Math.abs(dx), pz = c.hz + 0.45 - Math.abs(dz);
@@ -607,7 +787,7 @@ addEventListener('keydown', function (e) {
   if (e.code === 'KeyR' && w) startReload(player, w);
   if (e.code === 'Digit1') switchSlot(0);
   if (e.code === 'Digit2') switchSlot(1);
-  if (e.code === 'KeyE') tryPickup();
+  if (e.code === 'KeyE') interactAction();
   if (e.code === 'KeyH') useMed();
 });
 addEventListener('keyup', function (e) { keys[e.code] = false; });
@@ -726,7 +906,7 @@ setupJoystick('joyR', 'knobR', function (x, y) {
 });
 document.getElementById('btnFire').addEventListener('touchstart', function (e) { e.preventDefault(); audio(); touchState.firing = true; }, { passive: false });
 document.getElementById('btnFire').addEventListener('touchend', function () { touchState.firing = false; });
-document.getElementById('btnAct').addEventListener('touchstart', function (e) { e.preventDefault(); tryPickup(); }, { passive: false });
+document.getElementById('btnAct').addEventListener('touchstart', function (e) { e.preventDefault(); interactAction(); }, { passive: false });
 document.getElementById('btnHeal').addEventListener('touchstart', function (e) { e.preventDefault(); useMed(); }, { passive: false });
 
 /* ---------- bot AI ---------- */
@@ -919,6 +1099,15 @@ function startMatch() {
   loot.length = 0;
   populateLoot();
 
+  player.inVehicle = null;
+  for (var vv = 0; vv < vehicles.length; vv++) {
+    var veh = vehicles[vv];
+    veh.occupied = false; veh.speed = 0;
+    veh.x = veh.sx; veh.z = veh.sz; veh.yaw = veh.sy;
+    veh.mesh.position.set(veh.sx, 0, veh.sz);
+    veh.mesh.rotation.y = veh.sy;
+  }
+
   zone.cx = 0; zone.cz = 0; zone.r = HALF * 1.15;
   zone.phase = 0; zone.waiting = true; zone.timer = PHASES[0].wait; zone.dps = 1;
 
@@ -965,6 +1154,8 @@ function loop(t) {
   if (matchState !== 'running') { renderer.render(scene, camera); return; }
 
   if (player.alive) {
+    if (player.inVehicle) driveVehicle(player.inVehicle, dt);
+    if (!player.inVehicle) {
     var mx = 0, mz = 0;
     if (keys.KeyW || keys.ArrowUp) mz += 1;
     if (keys.KeyS || keys.ArrowDown) mz -= 1;
@@ -998,6 +1189,7 @@ function loop(t) {
       if ((player.mags[w] || 0) <= 0 && held) startReload(player, w);
       player.lastFireHeld = held;
     }
+    }
 
     player.healCd -= dt;
 
@@ -1010,8 +1202,15 @@ function loop(t) {
     for (var n = 0; n < loot.length; n++) {
       if (!loot[n].taken && dist2d(player.x, player.z, loot[n].x, loot[n].z) < 2.6) { near = loot[n]; break; }
     }
+    var nearVeh = player.inVehicle ? null : nearVehicle(3.2);
     var hintEl = document.getElementById('hint');
-    if (near) {
+    if (player.inVehicle) {
+      hintEl.style.display = 'block';
+      hintEl.textContent = '[E] গাড়ি থেকে নামুন';
+    } else if (nearVeh) {
+      hintEl.style.display = 'block';
+      hintEl.textContent = '[E] গাড়িতে ওঠুন';
+    } else if (near) {
       hintEl.style.display = 'block';
       hintEl.textContent = near.kind === 'weapon' ? '[E] ' + WEAPONS[near.item].name + ' নিন' : '[E] ' + LOOT_LABEL[near.kind] + ' নিন';
     } else hintEl.style.display = 'none';
