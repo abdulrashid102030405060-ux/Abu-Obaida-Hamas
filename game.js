@@ -757,7 +757,22 @@ try {
               mm.alphaTest = 0.4;
               mm.side = THREE.DoubleSide;
               mm.roughness = 1;
-            } else { mm.roughness = 0.9; mm.metalness = 0; }
+            } else {
+              mm.roughness = 0.95;
+              mm.metalness = 0;
+              texLoader.load('assets/tex/bark_diff.jpg', function (bt) {
+                bt.wrapS = bt.wrapT = THREE.RepeatWrapping;
+                bt.encoding = THREE.sRGBEncoding;
+                mm.map = bt;
+                mm.needsUpdate = true;
+              }, undefined, function () {});
+              texLoader.load('assets/tex/bark_nor.jpg', function (bn) {
+                bn.wrapS = bn.wrapT = THREE.RepeatWrapping;
+                mm.normalMap = bn;
+                mm.normalScale = new THREE.Vector2(0.8, 0.8);
+                mm.needsUpdate = true;
+              }, undefined, function () {});
+            }
             mm.needsUpdate = true;
           }
         });
