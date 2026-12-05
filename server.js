@@ -130,13 +130,22 @@ function wsOnMsg(client, m) {
     wsBroadcast(wsLobby());
     wsMaybeStart();
   } else if (m.t === 'state') {
-    wsBroadcast({ t: 'state', id: client.id, x: +m.x || 0, z: +m.z || 0, yaw: +m.yaw || 0, mv: !!m.mv, hp: +m.hp || 0 }, client.id);
+    wsBroadcast({ t: 'state', id: client.id, x: +m.x || 0, z: +m.z || 0, yaw: +m.yaw || 0, y: +m.y || 0, ch: m.ch ? 1 : 0, kn: m.kn ? 1 : 0, mv: !!m.mv, hp: +m.hp || 0 }, client.id);
   } else if (m.t === 'shot') {
     wsBroadcast({ t: 'shot', id: client.id, x: +m.x || 0, z: +m.z || 0, yaw: +m.yaw || 0, w: String(m.w || 'pistol').slice(0, 10) }, client.id);
   } else if (m.t === 'hit') {
     for (var i = 0; i < wsClients.length; i++) {
       if (wsClients[i].id === m.to) {
-        wsSend(wsClients[i].sock, { t: 'hit', from: client.id, to: m.to, dmg: Math.min(100, +m.dmg || 0) });
+        wsSend(wsClients[i].sock, { t: 'hit', from: client.id, to: m.to, dmg: Math.min(100, +m.dmg || 0), h: m.h ? 1 : 0 });
+        break;
+      }
+    }
+  } else if (m.t === 'knock') {
+    wsBroadcast({ t: 'knock', id: client.id, by: m.by | 0 });
+  } else if (m.t === 'revive') {
+    for (var ri = 0; ri < wsClients.length; ri++) {
+      if (wsClients[ri].id === m.to) {
+        wsSend(wsClients[ri].sock, { t: 'revived', by: client.id, to: m.to });
         break;
       }
     }

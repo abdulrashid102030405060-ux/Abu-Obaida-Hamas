@@ -876,7 +876,7 @@ for (var cr = 0; cr < 34; cr++) {
     crate2.scale.setScalar(0.8);
     scene.add(crate2);
   }
-  colliders.push({ x: crx, z: crz, hx: cs / 2 + 0.2, hz: cs / 2 + 0.2 });
+  colliders.push({ x: crx, z: crz, hx: cs / 2 + 0.2, hz: cs / 2 + 0.2, h: 1.15 });
 }
 var barrelColors = [0x8a3a2e, 0x3e6b52, 0x6b6b70];
 for (var ba = 0; ba < 22; ba++) {
@@ -895,7 +895,7 @@ for (var ba = 0; ba < 22; ba++) {
   var rib2 = rib.clone();
   rib2.position.y = bh2 * 0.3;
   scene.add(rib2);
-  colliders.push({ x: bx, z: bz, hx: 0.5, hz: 0.5 });
+  colliders.push({ x: bx, z: bz, hx: 0.5, hz: 0.5, h: 0.95 });
 }
 var fenceMat = new THREE.MeshLambertMaterial({ color: 0x7a6a52 });
 for (var fn = 0; fn < 10; fn++) {
@@ -1110,22 +1110,33 @@ function driveVehicle(v, dt) {
 function interactAction() {
   if (matchState !== 'running' || !player.alive) return;
   if (player.y > 0.5) return;
+  if (player.knocked) return;
   if (player.inVehicle) { exitVehicle(); return; }
   if (!NET.mp) {
     var v = nearVehicle(3.2);
     if (v) { enterVehicle(v); return; }
     if (tryOpenAirdrop()) return;
   }
+  if (NET.mp) {
+    for (var ri = 0; ri < remotes.length; ri++) {
+      var rk = remotes[ri];
+      if (rk.alive && rk.knocked && dist2d(player.x, player.z, rk.x, rk.z) < 2.5) {
+        NET.send({ t: 'revive', to: rk.netId });
+        addFeed('🩹 ' + rk.name + '-কে তুলে দিচ্ছেন...');
+        return;
+      }
+    }
+  }
   tryPickup();
 }
 
 /* ---------- weapons ---------- */
 var WEAPONS = {
-  pistol:  { name: 'পিস্তল', dmg: 18, rpm: 300, mag: 12, reload: 1.4, spread: 0.018, range: 70, auto: false, ammoType: 'light' },
-  smg:     { name: 'এসএমজি', dmg: 13, rpm: 780, mag: 30, reload: 2.0, spread: 0.035, range: 60, auto: true, ammoType: 'light' },
-  rifle:   { name: 'অ্যাসল্ট রাইফেল', dmg: 26, rpm: 540, mag: 30, reload: 2.3, spread: 0.022, range: 140, auto: true, ammoType: 'heavy' },
-  shotgun: { name: 'শটগান', dmg: 11, rpm: 70, mag: 6, reload: 2.6, spread: 0.09, range: 26, auto: false, pellets: 7, ammoType: 'shell' },
-  sniper:  { name: 'স্নাইপার', dmg: 78, rpm: 40, mag: 5, reload: 3.0, spread: 0.004, range: 300, auto: false, ammoType: 'heavy' }
+  pistol:  { name: 'পিস্তল', dmg: 18, rpm: 300, mag: 12, reload: 1.4, spread: 0.018, range: 70, auto: false, ammoType: 'light', recoil: 0.011, sndF: 1900, sndD: 0.09 },
+  smg:     { name: 'এসএমজি', dmg: 13, rpm: 780, mag: 30, reload: 2.0, spread: 0.035, range: 60, auto: true, ammoType: 'light', recoil: 0.010, sndF: 1700, sndD: 0.08 },
+  rifle:   { name: 'অ্যাসল্ট রাইফেল', dmg: 26, rpm: 540, mag: 30, reload: 2.3, spread: 0.022, range: 140, auto: true, ammoType: 'heavy', recoil: 0.017, sndF: 1300, sndD: 0.13 },
+  shotgun: { name: 'শটগান', dmg: 11, rpm: 70, mag: 6, reload: 2.6, spread: 0.09, range: 26, auto: false, pellets: 7, ammoType: 'shell', recoil: 0.045, sndF: 600, sndD: 0.22 },
+  sniper:  { name: 'স্নাইপার', dmg: 78, rpm: 40, mag: 5, reload: 3.0, spread: 0.004, range: 300, auto: false, ammoType: 'heavy', recoil: 0.055, sndF: 750, sndD: 0.30 }
 };
 var AMMO_CAP = { light: 240, heavy: 180, shell: 40 };
 
@@ -1150,23 +1161,33 @@ function noiseBuf(ac, dur, decay) {
 function playShot(type, vol) {
   try {
     var ac = audio();
+    var w = WEAPONS[type];
     var v = (vol === undefined ? 1 : vol) * (type === 'sniper' ? 0.5 : 0.32);
     if (v <= 0.01) return;
+    var f0 = w && w.sndF ? w.sndF : 1500;
+    var d0 = w && w.sndD ? w.sndD : 0.12;
     var src = ac.createBufferSource();
-    src.buffer = noiseBuf(ac, type === 'shotgun' ? 0.2 : 0.12, 2.2);
+    src.buffer = noiseBuf(ac, d0, 2.2);
     var f = ac.createBiquadFilter(); f.type = 'lowpass';
-    f.frequency.value = type === 'sniper' ? 900 : type === 'shotgun' ? 700 : 1500;
+    f.frequency.value = f0;
     var g = ac.createGain(); g.gain.value = v;
     src.connect(f); f.connect(g); g.connect(masterGain);
     src.start();
     var o = ac.createOscillator(), og = ac.createGain();
     o.type = 'triangle';
-    o.frequency.setValueAtTime(type === 'sniper' ? 120 : 160, ac.currentTime);
+    o.frequency.setValueAtTime(type === 'sniper' ? 110 : 160, ac.currentTime);
     o.frequency.exponentialRampToValueAtTime(40, ac.currentTime + 0.09);
     og.gain.setValueAtTime(v * 0.8, ac.currentTime);
     og.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.1);
     o.connect(og); og.connect(masterGain);
     o.start(); o.stop(ac.currentTime + 0.11);
+    if (v > 0.28) {
+      var dl = ac.createDelay();
+      dl.delayTime.value = v > 0.7 ? (type === 'sniper' ? 0.32 : 0.2) : 0.45;
+      var fb = ac.createGain(); fb.gain.value = 0.34;
+      var lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 850;
+      g.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(masterGain);
+    }
   } catch (e) {}
 }
 function playHit() {
@@ -1568,7 +1589,7 @@ var player = {
   ammo: { light: 60, heavy: 0, shell: 0 },
   mags: {},
   kills: 0, fireCd: 0, reloading: 0, healCd: 0, lastFireHeld: false, inVehicle: null,
-  meds: 0, speed: 6.4, y: 0, chute: false, ads: false, crouch: false,
+  meds: 0, speed: 6.4, y: 0, chute: false, ads: false, crouch: false, prone: false, vy: 0, knocked: false, knockT: 0, helmet: false, recoilP: 0,
   mesh: makeCharacterMesh(0x4a5d3a)
 };
 scene.add(player.mesh);
@@ -1588,7 +1609,7 @@ function makeBot(i) {
     hp: 100, armor: (randi(0, 1) ? randi(30, 70) : 0), alive: true,
     weapon: ['pistol', 'smg', 'rifle', 'shotgun'][randi(0, 3)],
     skill: rand(0.45, 1),
-    mag: 0, fireCd: 0, reloadT: 0, kills: 0,
+    mag: 0, fireCd: 0, reloadT: 0, kills: 0, helmet: Math.random() < 0.3,
     state: 'loot', wanderX: 0, wanderZ: 0, thinkCd: 0, y: 0, chute: false,
     mesh: makeCharacterMesh(SHIRT_TONES[randi(0, SHIRT_TONES.length - 1)])
   };
@@ -1605,10 +1626,13 @@ var lootGeoSmall = new THREE.BoxGeometry(0.55, 0.35, 0.55);
 var MATS = {
   weapon: new THREE.MeshStandardMaterial({ color: 0xb89b56, roughness: 0.5, metalness: 0.4 }),
   armor: new THREE.MeshStandardMaterial({ color: 0x46687e, roughness: 0.7 }),
+  helmet: new THREE.MeshStandardMaterial({ color: 0x3f5a3a, roughness: 0.5, metalness: 0.3 }),
   med: new THREE.MeshStandardMaterial({ color: 0x5f8f6b, roughness: 0.8 }),
   ammo: new THREE.MeshStandardMaterial({ color: 0x7d837d, roughness: 0.85 })
 };
 var LOOT_LABEL = { weapon: 'অস্ত্র', armor: 'আর্মার', med: 'মেডকিট', ammo: 'গুলি' };
+
+LOOT_LABEL.helmet = 'হেলমেট';
 
 function makePickupModel(kind) {
   var gp = new THREE.Group();
@@ -1627,6 +1651,13 @@ function makePickupModel(kind) {
     var st2 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.09), gm);
     st2.position.set(0, 0.085, 0.1); gp.add(st2);
     gp.rotation.z = Math.PI / 2;
+  } else if (kind === 'helmet') {
+    var hm2 = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: 0x3f5a3a, roughness: 0.5, metalness: 0.3 }));
+    gp.add(hm2);
+    var brim = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.04, 12),
+      new THREE.MeshStandardMaterial({ color: 0x33492f, roughness: 0.6 }));
+    brim.position.y = 0.005; gp.add(brim);
   } else if (kind === 'med') {
     var box = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, 0.36),
       new THREE.MeshStandardMaterial({ color: 0xe8e6e0, roughness: 0.6 }));
@@ -1666,7 +1697,8 @@ function randomLootAt(x, z) {
   if (r < 0.45) {
     var wk = ['pistol', 'pistol', 'smg', 'smg', 'rifle', 'shotgun', 'rifle', 'sniper'][randi(0, 7)];
     spawnLoot(x, z, 'weapon', wk);
-  } else if (r < 0.62) spawnLoot(x, z, 'armor', 'vest');
+  } else if (r < 0.60) spawnLoot(x, z, 'armor', 'vest');
+  else if (r < 0.645) spawnLoot(x, z, 'helmet', 'helmet');
   else if (r < 0.8) spawnLoot(x, z, 'med', 'medkit');
   else spawnLoot(x, z, 'ammo', ['light', 'heavy', 'shell'][randi(0, 2)]);
 }
@@ -2117,6 +2149,7 @@ function resolveCollision(ent) {
       if (c.v.occupied) continue;
       c.x = c.v.x; c.z = c.v.z;
     }
+    if (c.h && (ent.y || 0) > c.h) continue;
     var dx = ent.x - c.x, dz = ent.z - c.z;
     if (Math.abs(dx) < c.hx + 0.45 && Math.abs(dz) < c.hz + 0.45) {
       var px = c.hx + 0.45 - Math.abs(dx), pz = c.hz + 0.45 - Math.abs(dz);
@@ -2135,15 +2168,23 @@ function hitscan(shooter, dir, weapon, targets, perpLimit) {
   var origin = eyePos(shooter);
   var maxRange = weapon.range;
   var best = null, bestT = maxRange;
+  var headHit = false;
   for (var i = 0; i < targets.length; i++) {
     var t = targets[i];
     if (t.y && t.y > 2) continue;
-    var tp = new THREE.Vector3(t.x, 1.1, t.z);
+    var stance = t.prone ? 0.4 : (t.crouch ? 0.75 : 1);
+    var toH = new THREE.Vector3(t.x, 1.1 * stance + 0.52, t.z).sub(origin);
+    var projH = toH.dot(dir);
+    if (projH > 0 && projH < bestT) {
+      var perpH = toH.sub(dir.clone().multiplyScalar(projH)).length();
+      if (perpH < 0.26) { best = t; bestT = projH; headHit = true; continue; }
+    }
+    var tp = new THREE.Vector3(t.x, 1.1 * stance, t.z);
     var to = tp.clone().sub(origin);
     var proj = to.dot(dir);
     if (proj < 0 || proj > bestT) continue;
     var perp = to.clone().sub(dir.clone().multiplyScalar(proj)).length();
-    if (perp < (perpLimit || 0.75)) { best = t; bestT = proj; }
+    if (perp < (perpLimit || 0.75) * (t.prone ? 0.55 : (t.crouch ? 0.78 : 1))) { best = t; bestT = proj; headHit = false; }
   }
   var wallT = maxRange;
   var blocked = false;
@@ -2158,11 +2199,11 @@ function hitscan(shooter, dir, weapon, targets, perpLimit) {
   var hitT = Math.min(bestT, wallT);
   var end = origin.clone().add(dir.clone().multiplyScalar(hitT));
   tracer(origin.clone().add(new THREE.Vector3(0, -0.15, 0)), end);
-  if (best && bestT <= wallT) { applyDamage(best, weapon.dmg, shooter); return true; }
+  if (best && bestT <= wallT) { applyDamage(best, weapon.dmg, shooter, headHit); return true; }
   return false;
 }
 
-function applyDamage(target, dmg, shooter) {
+function applyDamage(target, dmg, shooter, isHead) {
   if (!target.alive) return;
   if (NET.mp && target.netId) {
     spawnBloodBurst(target.x, target.z, false);
@@ -2172,14 +2213,24 @@ function applyDamage(target, dmg, shooter) {
       hmk.style.opacity = 1;
       setTimeout(function () { hmk.style.opacity = 0; }, 90);
     }
-    NET.send({ t: 'hit', to: target.netId, dmg: Math.round(dmg * 10) / 10 });
+    NET.send({ t: 'hit', to: target.netId, dmg: Math.round(dmg * 10) / 10, h: isHead ? 1 : 0 });
     return;
+  }
+  if (isHead) {
+    dmg *= 2.2;
+    if (target.helmet) {
+      dmg *= 0.55;
+      target.helmet = false;
+      if (target.isPlayer) addFeed('🪖 আপনার হেলমেট ভেঙে গেছে!');
+      else if (shooter && shooter.isPlayer) addFeed('🪖 হেলমেট ভেঙেছে!');
+    }
   }
   if (target.armor > 0) {
     var absorbed = Math.min(target.armor, dmg * 0.5);
     target.armor -= absorbed;
     dmg -= absorbed;
   }
+  if (target.isPlayer) target.lastAttacker = shooter || null;
   target.hp -= dmg;
   spawnBloodBurst(target.x, target.z, false);
   if (shooter && shooter.isPlayer) {
@@ -2194,11 +2245,21 @@ function applyDamage(target, dmg, shooter) {
     df.style.opacity = 0.85;
     setTimeout(function () { df.style.opacity = 0; }, 180);
   }
-  if (target.hp <= 0) killEntity(target, shooter);
+  if (target.hp <= 0) {
+    if (NET.mp && target.isPlayer && !target.knocked && aliveCount() > 1) {
+      target.knocked = true; target.hp = 1; target.knockT = 45;
+      target.mesh.rotation.z = Math.PI / 2;
+      addFeed('🩸 আপনি নক হয়েছেন — বন্ধু [E] চাপলে তুলে দেবে!');
+      NET.send({ t: 'knock', by: shooter && shooter.netId ? shooter.netId : 0 });
+      updateAliveHud();
+      return;
+    }
+    killEntity(target, shooter);
+  }
 }
 
 function killEntity(t, killer) {
-  t.alive = false; t.hp = 0;
+  t.alive = false; t.hp = 0; t.knocked = false; t.prone = false;
   t.mesh.rotation.z = Math.PI / 2;
   t.mesh.position.y = 0.4;
   spawnBloodBurst(t.x, t.z, true);
@@ -2243,7 +2304,7 @@ function aimDirOf(ent) {
 function fireWeapon(ent, weaponKey) {
   var w = WEAPONS[weaponKey];
   if (ent.fireCd > 0 || ent.reloading > 0) return;
-  if (ent.isPlayer && player.y > 0.5) return;
+  if (ent.isPlayer && (player.y > 1.0 || player.knocked)) return;
   if (ent.isPlayer) {
     if ((player.mags[weaponKey] || 0) <= 0) { startReload(player, weaponKey); return; }
   } else if (ent.mag <= 0) { ent.reloadT = w.reload; return; }
@@ -2251,6 +2312,10 @@ function fireWeapon(ent, weaponKey) {
   ent.fireCd = 60 / w.rpm;
   if (ent.isPlayer) player.mags[weaponKey]--;
   else ent.mag--;
+  if (ent.isPlayer && player.y <= 0.01) {
+    player.pitch = clamp(player.pitch + w.recoil * 0.6, -1.1, 1.1);
+    player.recoilP = (player.recoilP || 0) + w.recoil;
+  }
 
   if (ent.isPlayer) playShot(weaponKey, 1);
   else {
@@ -2309,7 +2374,8 @@ var keys = {};
 addEventListener('keydown', function (e) {
   keys[e.code] = true;
   if (matchState !== 'running' || !player.alive) return;
-  if (e.code === 'KeyC' && !e.repeat && player.y <= 0.01) player.crouch = !player.crouch;
+  if (e.code === 'KeyC' && !e.repeat && player.y <= 0.01) { player.crouch = !player.crouch; if (player.crouch) player.prone = false; }
+  if (e.code === 'KeyZ' && !e.repeat && player.y <= 0.01) { player.prone = !player.prone; if (player.prone) player.crouch = false; }
   var w = player.weapons[player.slot];
   if (e.code === 'KeyR' && w) startReload(player, w);
   if (e.code === 'Digit1') switchSlot(0);
@@ -2368,6 +2434,9 @@ function tryPickup() {
     }
   } else if (L.kind === 'armor') {
     player.armor = Math.min(100, player.armor + randi(40, 70));
+  } else if (L.kind === 'helmet') {
+    player.helmet = true;
+    addFeed('🪖 হেলমেট পেয়েছেন — মাথায় গুলি লাগলে ক্ষতি কমবে!');
   } else if (L.kind === 'med') {
     player.meds = Math.min(5, player.meds + 1);
   } else if (L.kind === 'ammo') {
@@ -2391,7 +2460,7 @@ function useMed() {
 }
 
 /* ---------- touch controls ---------- */
-var touchState = { moveX: 0, moveY: 0, firing: false, ads: false, crouch: false };
+var touchState = { moveX: 0, moveY: 0, firing: false, ads: false, crouch: false, prone: false };
 function setupJoystick(elId, knobId, cb) {
   var el = document.getElementById(elId), knob = document.getElementById(knobId);
   var activeId = null, cx = 0, cy = 0;
@@ -2440,6 +2509,7 @@ document.getElementById('btnFire').addEventListener('touchend', function () { to
 document.getElementById('btnAct').addEventListener('touchstart', function (e) { e.preventDefault(); interactAction(); }, { passive: false });
 document.getElementById('btnHeal').addEventListener('touchstart', function (e) { e.preventDefault(); useMed(); }, { passive: false });
 document.getElementById('btnAds').addEventListener('touchstart', function (e) { e.preventDefault(); touchState.ads = !touchState.ads; document.getElementById('btnAds').style.background = touchState.ads ? 'rgba(255,180,60,.75)' : 'rgba(120,120,140,.5)'; }, { passive: false });
+document.getElementById('btnProne').addEventListener('touchstart', function (e) { e.preventDefault(); touchState.prone = !touchState.prone; if (touchState.prone) touchState.crouch = false; document.getElementById('btnProne').style.background = touchState.prone ? 'rgba(255,180,60,.75)' : 'rgba(120,120,140,.5)'; }, { passive: false });
 document.getElementById('btnCrouch').addEventListener('touchstart', function (e) { e.preventDefault(); touchState.crouch = !touchState.crouch; document.getElementById('btnCrouch').style.background = touchState.crouch ? 'rgba(255,180,60,.75)' : 'rgba(120,120,140,.5)'; }, { passive: false });
 
 /* ---------- bot AI ---------- */
@@ -2566,7 +2636,7 @@ function updateHud() {
   $('hpFill').style.width = clamp(player.hp, 0, 100) + '%';
   $('hpTxt').textContent = Math.ceil(clamp(player.hp, 0, 100));
   $('armorFill').style.width = clamp(player.armor, 0, 100) + '%';
-  $('armorTxt').textContent = Math.ceil(player.armor);
+  $('armorTxt').textContent = Math.ceil(player.armor) + (player.helmet ? ' 🪖' : '');
   var w = currentWeapon();
   if (w) {
     var W = WEAPONS[w];
@@ -2626,8 +2696,8 @@ function drawMinimap() {
 
 /* ---------- camera ---------- */
 function updateCamera() {
-  var pCr2 = player.crouch || touchState.crouch, pAds2 = player.ads || touchState.ads;
-  var eyeY = pCr2 ? 1.15 : 1.62, back = pAds2 ? 3.2 : 4.2;
+  var pCr2 = player.crouch || touchState.crouch, pAds2 = player.ads || touchState.ads, pPr2 = player.prone || touchState.prone;
+  var eyeY = pPr2 ? 0.55 : (pCr2 ? 1.15 : 1.62), back = pAds2 ? 3.2 : 4.2;
   var targetFov = pAds2 ? 52 : 70;
   if (Math.abs(camera.fov - targetFov) > 0.2) { camera.fov += (targetFov - camera.fov) * 0.18; camera.updateProjectionMatrix(); }
   var cx = player.x - Math.sin(player.yaw) * Math.cos(player.pitch) * back;
@@ -2674,6 +2744,8 @@ var NET = {
     else if (m.t === 'state') netOnState(m);
     else if (m.t === 'shot') netOnShot(m);
     else if (m.t === 'hit' && m.to === self.id) netOnHit(m);
+    else if (m.t === 'revived' && m.to === self.id) netOnRevive(m);
+    else if (m.t === 'knock') netOnKnock(m);
     else if (m.t === 'loot') {
       var L = loot[m.i];
       if (L && !L.taken) { L.taken = true; scene.remove(L.mesh); scene.remove(L.beam); }
@@ -2695,7 +2767,7 @@ function makeRemote(p) {
     netId: p.id, isPlayer: false, name: p.name,
     x: p.x, z: p.z, tx: p.x, tz: p.z, yaw: p.yaw || 0,
     hp: 100, armor: 0, alive: true, weapon: 'pistol', mag: 0,
-    fireCd: 0, reloadT: 0, kills: 0, moving: false, y: p.y || 0, chute: false,
+    fireCd: 0, reloadT: 0, kills: 0, moving: false, y: p.y || 0, chute: false, knocked: false, helmet: false,
     mesh: makeCharacterMesh(SHIRT_TONES[randi(0, SHIRT_TONES.length - 1)])
   };
   r.chuteMesh = makeChute();
@@ -2714,6 +2786,7 @@ function netOnState(m) {
   r.tx = m.x; r.tz = m.z; r.yaw = m.yaw;
   r.y = m.y || 0;
   r.chute = !!m.ch;
+  r.knocked = !!m.kn;
   if (r.chuteMesh) r.chuteMesh.visible = r.y > 0.01 && r.y < 75;
   r.mesh.visible = r.alive;
   r.moving = !!m.mv;
@@ -2732,7 +2805,18 @@ function netOnShot(m) {
 }
 function netOnHit(m) {
   if (!player.alive || matchState !== 'running') return;
-  applyDamage(player, m.dmg, netRemoteById(m.from) || null);
+  applyDamage(player, m.dmg, netRemoteById(m.from) || null, m.h);
+}
+function netOnRevive(m) {
+  if (!player.knocked) return;
+  player.knocked = false; player.knockT = 0; player.hp = 60;
+  player.mesh.rotation.z = 0;
+  addFeed('🩹 ' + (NET.names[m.by] || 'বন্ধু') + ' আপনাকে তুলে দিয়েছেন!');
+  updateHud();
+}
+function netOnKnock(m) {
+  var r = netRemoteById(m.id);
+  if (r) { r.knocked = true; addFeed('🩸 ' + (NET.names[m.by] || '?') + ' → ' + r.name + ' (নক!)'); }
 }
 function netOnDead(m) {
   var r = netRemoteById(m.id);
@@ -2769,9 +2853,10 @@ function netTick(dt) {
     var k = clamp(dt * 10, 0, 1);
     r.x += (r.tx - r.x) * k;
     r.z += (r.tz - r.z) * k;
-    r.mesh.position.set(r.x, r.y || 0, r.z);
+    r.mesh.position.set(r.x, r.knocked ? 0.35 : (r.y || 0), r.z);
     r.mesh.rotation.y = r.yaw;
-    animateCharacter(r.mesh, r.moving && r.alive, perfNow + i, 9);
+    r.mesh.rotation.z = r.knocked ? Math.PI / 2 : 0;
+    animateCharacter(r.mesh, r.moving && r.alive && !r.knocked, perfNow + i, 9);
   }
   if (netSendCd <= 0 && player.alive && matchState === 'running') {
     netSendCd = 1 / 12;
@@ -2782,6 +2867,7 @@ function netTick(dt) {
       yaw: Math.round(player.yaw * 100) / 100,
       y: Math.round(player.y),
       ch: player.chute ? 1 : 0,
+      kn: player.knocked ? 1 : 0,
       mv: Math.hypot(player.x - (player.lastNetX || player.x), player.z - (player.lastNetZ || player.z)) > 0.01,
       hp: Math.ceil(player.hp)
     });
@@ -2859,7 +2945,7 @@ function startMatch(opts) {
   }
   redzone.active = false; redzone.next = 40;
   if (redzone.wall) redzone.wall.visible = false;
-  player.ads = false; player.crouch = false;
+  player.ads = false; player.crouch = false; player.prone = false; player.knocked = false; player.helmet = false; player.recoilP = 0; player.vy = 0;
   var ra = (mp && NET.rng ? NET.rng : Math.random)() * Math.PI * 2;
   drop.dx = Math.sin(ra); drop.dz = Math.cos(ra);
   var dropOff = ((mp && NET.rng ? NET.rng : Math.random)() * 240 - 120);
@@ -2936,7 +3022,7 @@ function loop(t) {
   if (matchState !== 'running') { renderer.render(scene, camera); return; }
 
   if (player.alive) {
-    if (player.y > 0.01) {
+    if (drop.active && player.y > 0.01) {
       updateDrop(dt);
     } else {
     if (player.inVehicle) driveVehicle(player.inVehicle, dt);
@@ -2950,15 +3036,23 @@ function loop(t) {
     var len = Math.hypot(mx, mz);
     if (len > 1) { mx /= len; mz /= len; }
     var sprint = (keys.ShiftLeft || keys.ShiftRight) ? 1.45 : 1;
-    var pCr = player.crouch || touchState.crouch, pAds = player.ads || touchState.ads;
-    var spdMul = (pCr ? 0.55 : sprint) * (pAds ? 0.72 : 1);
+    var pCr = player.crouch || touchState.crouch, pAds = player.ads || touchState.ads, pPr = player.prone || touchState.prone;
+    var pKn = player.knocked;
+    var spdMul = (pPr ? 0.32 : pCr ? 0.55 : sprint) * (pAds ? 0.72 : 1) * (pKn ? 0.3 : 1);
+    if (keys.Space && player.y <= 0.01 && !pCr && !pPr && !pKn && !player.inVehicle) player.vy = 5.2;
     var sinY = Math.sin(player.yaw), cosY = Math.cos(player.yaw);
     var prevPx = player.x, prevPz = player.z;
     player.x += (sinY * mz + cosY * mx) * player.speed * spdMul * dt;
     player.z += (cosY * mz - sinY * mx) * player.speed * spdMul * dt;
+    if (player.y > 0.01 || player.vy > 0) {
+      player.vy -= 22 * dt;
+      player.y += player.vy * dt;
+      if (player.y <= 0) { player.y = 0; player.vy = 0; playFootstep(); }
+    }
     resolveCollision(player);
-    player.mesh.position.set(player.x, player.y, player.z);
-    player.mesh.scale.y = pCr ? 0.72 : 1;
+    player.mesh.position.set(player.x, pKn ? 0.35 : player.y, player.z);
+    player.mesh.scale.y = pPr ? 0.3 : (pCr ? 0.72 : 1);
+    player.mesh.scale.x = player.mesh.scale.z = pPr ? 1.25 : 1;
     player.mesh.rotation.y = player.yaw;
     animateCharacter(player.mesh, Math.hypot(player.x - prevPx, player.z - prevPz) > 0.01, perfNow, sprint > 1 ? 13 : 9);
     stepAcc += Math.hypot(player.x - prevPx, player.z - prevPz) * (sprint > 1 ? 1.3 : 1);
@@ -2982,6 +3076,17 @@ function loop(t) {
     }
     }
 
+    if (player.knocked) {
+      player.knockT -= dt;
+      if (player.knockT <= 0) { player.knocked = false; killEntity(player, player.lastAttacker || null); }
+    }
+    if (player.recoilP > 0) {
+      var rec = Math.min(player.recoilP, player.recoilP * dt * 3.5 + 0.0001);
+      player.pitch = clamp(player.pitch - rec, -1.1, 1.1);
+      player.recoilP -= rec;
+      if (player.recoilP < 0.0005) player.recoilP = 0;
+    }
+
     player.healCd -= dt;
 
     if (player.y < 0.5 && dist2d(player.x, player.z, zone.cx, zone.cz) > zone.r) {
@@ -2995,7 +3100,10 @@ function loop(t) {
     }
     var nearVeh = player.inVehicle ? null : nearVehicle(3.2);
     var hintEl = document.getElementById('hint');
-    if (drop.active) {
+    if (player.knocked) {
+      hintEl.style.display = 'block';
+      hintEl.textContent = '🩸 নক! বন্ধু [E] চাপলে তুলে দেবে — ' + Math.ceil(player.knockT) + ' সেকেন্ড';
+    } else if (drop.active) {
       hintEl.style.display = 'block';
       hintEl.textContent = drop.stage === 'plane' ? '[🔥] লাফ দিতে ক্লিক / Space চাপুন' : 'জয়স্টিক দিয়ে নামার জায়গা বেছে নিন';
     } else if (player.inVehicle) {
