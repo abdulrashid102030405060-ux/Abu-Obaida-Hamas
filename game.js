@@ -779,7 +779,7 @@ function addTree(x, z, noColl) {
     var tpl = treeTemplates[ti];
     var tree = tpl.clone();
     var ts = rand(5.2, 8.4) / (treeTemplateH[ti] || 5);
-    tree.scale.set(ts, ts, ts);
+    tree.scale.multiplyScalar(ts);
     tree.rotation.y = rand(0, Math.PI * 2);
     tree.position.set(x, 0, z);
     tree.traverse(function (o) {
