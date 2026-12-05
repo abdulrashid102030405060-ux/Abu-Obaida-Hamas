@@ -809,23 +809,37 @@ function makeCharacterMesh(color) {
     peak.position.set(0, 1.94, 0.24); g.add(peak);
   }
 
-  var gunMat = new THREE.MeshLambertMaterial({ color: 0x23262b });
+  var gunMat = new THREE.MeshStandardMaterial({ color: 0x23262b, roughness: 0.45, metalness: 0.55 });
+  var furnMat = new THREE.MeshStandardMaterial({ color: 0x4a4436, roughness: 0.8 });
   var gun = new THREE.Group();
   var receiver = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.13, 0.62), gunMat);
   gun.add(receiver);
-  var barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 6), gunMat);
+  var handguard = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.09, 0.42), furnMat);
+  handguard.position.set(0, 0.015, 0.5); gun.add(handguard);
+  var barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.34, 6), gunMat);
   barrel.rotation.x = Math.PI / 2;
-  barrel.position.set(0, 0.02, 0.55); gun.add(barrel);
-  var stock = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.11, 0.3),
-    new THREE.MeshLambertMaterial({ color: 0x2e2a24 }));
+  barrel.position.set(0, 0.02, 0.85); gun.add(barrel);
+  var muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.08, 6), gunMat);
+  muzzle.rotation.x = Math.PI / 2;
+  muzzle.position.set(0, 0.02, 1.0); gun.add(muzzle);
+  var stock = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.11, 0.3), furnMat);
   stock.position.set(0, -0.02, -0.42); gun.add(stock);
-  var mag = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.2, 0.1), gunMat);
-  mag.position.set(0, -0.15, 0.08); mag.rotation.x = 0.18; gun.add(mag);
+  var cheek = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.2), gunMat);
+  cheek.position.set(0, 0.05, -0.44); gun.add(cheek);
+  var magBack = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.13, 0.09), gunMat);
+  magBack.position.set(0, -0.17, 0.1); magBack.rotation.x = 0.12; gun.add(magBack);
+  var magFront = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.08), gunMat);
+  magFront.position.set(0, -0.27, 0.16); magFront.rotation.x = 0.55; gun.add(magFront);
   var grip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 0.07),
-    new THREE.MeshLambertMaterial({ color: 0x1d2024 }));
+    new THREE.MeshStandardMaterial({ color: 0x1d2024, roughness: 0.8 }));
   grip.position.set(0, -0.13, -0.18); grip.rotation.x = -0.3; gun.add(grip);
-  var sight = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.12), gunMat);
-  sight.position.set(0, 0.09, 0.1); gun.add(sight);
+  var rail = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.02, 0.55), gunMat);
+  rail.position.set(0, 0.075, 0.25); gun.add(rail);
+  var sight = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.1), gunMat);
+  sight.position.set(0, 0.11, 0.12); gun.add(sight);
+  var dotMat = new THREE.MeshBasicMaterial({ color: 0xd23c3c });
+  var redDot = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 6), dotMat);
+  redDot.position.set(0, 0.125, 0.12); gun.add(redDot);
   gun.position.set(0.28, 1.28, 0.4);
   gun.rotation.y = -0.12;
   g.add(gun);
@@ -891,8 +905,47 @@ var MATS = {
 };
 var LOOT_LABEL = { weapon: 'অস্ত্র', armor: 'আর্মার', med: 'মেডকিট', ammo: 'গুলি' };
 
+function makePickupModel(kind) {
+  var gp = new THREE.Group();
+  if (kind === 'weapon') {
+    var gm = new THREE.MeshStandardMaterial({ color: 0x23262b, roughness: 0.45, metalness: 0.55 });
+    var fm = new THREE.MeshStandardMaterial({ color: 0x4a4436, roughness: 0.8 });
+    var rec = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.12, 0.55), gm); gp.add(rec);
+    var hg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.08, 0.36), fm);
+    hg.position.set(0, 0.01, 0.44); gp.add(hg);
+    var brl = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.3, 6), gm);
+    brl.rotation.x = Math.PI / 2; brl.position.set(0, 0.015, 0.74); gp.add(brl);
+    var st = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.1, 0.26), fm);
+    st.position.set(0, -0.01, -0.38); gp.add(st);
+    var mg = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.2, 0.08), gm);
+    mg.position.set(0, -0.15, 0.1); mg.rotation.x = 0.35; gp.add(mg);
+    var st2 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.09), gm);
+    st2.position.set(0, 0.085, 0.1); gp.add(st2);
+    gp.rotation.z = Math.PI / 2;
+  } else if (kind === 'med') {
+    var box = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, 0.36),
+      new THREE.MeshStandardMaterial({ color: 0xe8e6e0, roughness: 0.6 }));
+    gp.add(box);
+    var cross1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.02, 0.09),
+      new THREE.MeshBasicMaterial({ color: 0xd23c3c }));
+    cross1.position.y = 0.16; gp.add(cross1);
+    var cross2 = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.02, 0.28),
+      new THREE.MeshBasicMaterial({ color: 0xd23c3c }));
+    cross2.position.y = 0.16; gp.add(cross2);
+  } else if (kind === 'armor') {
+    var vest = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.5, 0.22),
+      new THREE.MeshStandardMaterial({ color: 0x2f4d63, roughness: 0.75 }));
+    gp.add(vest);
+    var strap1 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.07, 0.24),
+      new THREE.MeshStandardMaterial({ color: 0x1d2730, roughness: 0.8 }));
+    strap1.position.y = 0.12; gp.add(strap1);
+    var strap2 = strap1.clone(); strap2.position.y = -0.12; gp.add(strap2);
+  }
+  return gp;
+}
 function spawnLoot(x, z, kind, item) {
-  var m = new THREE.Mesh(lootGeoSmall, MATS[kind]);
+  var special = (kind === 'weapon' || kind === 'med' || kind === 'armor');
+  var m = special ? makePickupModel(kind) : new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.35, 0.4), MATS.ammo);
   m.position.set(x, 0.5, z);
   m.castShadow = true;
   scene.add(m);
