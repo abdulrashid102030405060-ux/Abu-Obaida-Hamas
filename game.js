@@ -27,6 +27,25 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
 renderer.outputEncoding = THREE.sRGBEncoding;
 
+try {
+  var envCanvas = document.createElement('canvas');
+  envCanvas.width = 64; envCanvas.height = 256;
+  var ectx = envCanvas.getContext('2d');
+  var eg = ectx.createLinearGradient(0, 0, 0, 256);
+  eg.addColorStop(0, '#3f7fc4');
+  eg.addColorStop(0.44, '#a9c8e0');
+  eg.addColorStop(0.5, '#e8e2d2');
+  eg.addColorStop(0.53, '#8a8552');
+  eg.addColorStop(1, '#554d33');
+  ectx.fillStyle = eg;
+  ectx.fillRect(0, 0, 64, 256);
+  var envTex = new THREE.CanvasTexture(envCanvas);
+  envTex.mapping = THREE.EquirectangularReflectionMapping;
+  var pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromEquirectangular(envTex).texture;
+  pmrem.dispose();
+} catch (eEnv) {}
+
 var scene = new THREE.Scene();
 scene.background = new THREE.Color(0xbcd4e4);
 scene.fog = new THREE.Fog(0xbcd4e4, 120, 420);
@@ -42,6 +61,8 @@ sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.left = -260; sun.shadow.camera.right = 260;
 sun.shadow.camera.top = 260; sun.shadow.camera.bottom = -260;
 sun.shadow.camera.far = 600;
+sun.shadow.bias = -0.00025;
+sun.shadow.normalBias = 0.03;
 scene.add(sun);
 
 /* ---------- procedural textures (all generated in code) ---------- */
@@ -226,7 +247,8 @@ for (var cl = 0; cl < 14; cl++) {
 /* ---------- world ---------- */
 var colliders = [];
 
-var groundMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: grassTex, normalMap: grassNormal, normalScale: new THREE.Vector2(0.85, 0.85), roughness: 1 });
+var groundMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: grassTex, normalMap: grassNormal, normalScale: new THREE.Vector2(0.85, 0.85), roughness: 1, metalness: 0 });
+groundMat.envMapIntensity = 0.35;
 var ground = new THREE.Mesh(new THREE.PlaneGeometry(MAP_SIZE, MAP_SIZE), groundMat);
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
