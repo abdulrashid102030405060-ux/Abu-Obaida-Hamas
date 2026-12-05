@@ -730,7 +730,7 @@ try {
         });
         var tplSeen = {};
         gltf.scene.traverse(function (o) {
-          if (o.name && o.name.indexOf('NormalTree_') === 0 && !tplSeen[o.name]) {
+          if (o.name && o.name.indexOf('NormalTree_') === 0 && !o.isMesh && o.children && o.children.length && !tplSeen[o.name]) {
             tplSeen[o.name] = true;
             var box = new THREE.Box3().setFromObject(o);
             var h = box.max.y - box.min.y;
