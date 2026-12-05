@@ -601,27 +601,65 @@ var SHIRT_TONES = [0x4a5d3a, 0x5c6b4a, 0x6b705c, 0x7a5c44, 0x8b6f47, 0x3f4b3a, 0
 var PANTS_TONES = [0x39424e, 0x4a4a3f, 0x2f3a2f, 0x33383d, 0x54462f, 0x2b2f36];
 var HELMET_TONES = [0x3a4148, 0x2f3a2f, 0x4a4438, 0x33383d];
 
+function makeCamoTex(base, cols) {
+  var c = document.createElement('canvas');
+  c.width = c.height = 128;
+  var x = c.getContext('2d');
+  x.fillStyle = base;
+  x.fillRect(0, 0, 128, 128);
+  for (var i = 0; i < 80; i++) {
+    x.fillStyle = cols[randi(0, cols.length - 1)];
+    x.beginPath();
+    var bx = Math.random() * 128, by = Math.random() * 128, r = 4 + Math.random() * 15;
+    for (var a = 0; a < 8; a++) {
+      var ang = (a / 8) * Math.PI * 2;
+      var rr = r * (0.55 + Math.random() * 0.65);
+      if (a === 0) x.moveTo(bx + Math.cos(ang) * rr, by + Math.sin(ang) * rr);
+      else x.lineTo(bx + Math.cos(ang) * rr, by + Math.sin(ang) * rr);
+    }
+    x.closePath();
+    x.fill();
+  }
+  for (var nz = 0; nz < 900; nz++) {
+    x.fillStyle = 'rgba(0,0,0,' + (Math.random() * 0.08) + ')';
+    x.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
+  }
+  var t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+var camoTex = makeCamoTex('#5d6b4a', ['#3e4a32', '#6e6a4a', '#2f352a', '#7a7458', '#4a4436']);
+var camoTexDesert = makeCamoTex('#8b7d5a', ['#6e5f3e', '#9c8f68', '#5c5138', '#a89a72', '#4a4028']);
+var camoTexDark = makeCamoTex('#3a4038', ['#2a2f2a', '#4a5248', '#1f241f', '#555d50']);
+
 function makeCharacterMesh(color) {
   var g = new THREE.Group();
   var skin = SKIN_TONES[randi(0, SKIN_TONES.length - 1)];
-  var pantsMat = new THREE.MeshLambertMaterial({ color: PANTS_TONES[randi(0, PANTS_TONES.length - 1)] });
-  var shirtMat = new THREE.MeshLambertMaterial({ color: color });
-  var gearMat = new THREE.MeshLambertMaterial({ color: 0x272b31 });
+  var camoPick = Math.random() < 0.5 ? camoTex : (Math.random() < 0.5 ? camoTexDesert : camoTexDark);
+  var pantsMat = new THREE.MeshStandardMaterial({ color: PANTS_TONES[randi(0, PANTS_TONES.length - 1)], map: camoPick, roughness: 0.92 });
+  var shirtMat = new THREE.MeshStandardMaterial({ color: color, map: camoPick, roughness: 0.9 });
+  var gearMat = new THREE.MeshStandardMaterial({ color: 0x272b31, roughness: 0.7, metalness: 0.1 });
+  var skinMat = new THREE.MeshStandardMaterial({ color: skin, roughness: 0.65 });
+  var bootMat = new THREE.MeshStandardMaterial({ color: 0x1b1e23, roughness: 0.85 });
 
   function leg(x) {
     var pivot = new THREE.Group();
     pivot.position.set(x, 0.9, 0);
-    var m = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.85, 6), pantsMat);
+    var m = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.85, 10), pantsMat);
     m.position.y = -0.425; m.castShadow = true; pivot.add(m);
-    var boot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.34),
-      new THREE.MeshLambertMaterial({ color: 0x1b1e23 }));
+    var hip = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 7), pantsMat);
+    pivot.add(hip);
+    var knee = new THREE.Mesh(new THREE.SphereGeometry(0.115, 8, 7), pantsMat);
+    knee.position.y = -0.82; pivot.add(knee);
+    var shin = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.09, 0.42, 8), pantsMat);
+    shin.position.y = -1.03; shin.castShadow = true; pivot.add(shin);
+    var boot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.34), bootMat);
     boot.position.set(0, -0.82, 0.06); pivot.add(boot);
     var bootTop = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.32),
-      new THREE.MeshLambertMaterial({ color: 0x22262c }));
+      new THREE.MeshStandardMaterial({ color: 0x22262c, roughness: 0.85 }));
     bootTop.position.set(0, -0.73, 0.02); pivot.add(bootTop);
-    var knee = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.06),
-      new THREE.MeshLambertMaterial({ color: 0x272b31 }));
-    knee.position.set(0, -0.38, 0.11); pivot.add(knee);
+    var kneePad = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.06), gearMat);
+    kneePad.position.set(0, -0.82, 0.12); pivot.add(kneePad);
     g.add(pivot);
     return pivot;
   }
@@ -647,42 +685,47 @@ function makeCharacterMesh(color) {
   function arm(x) {
     var pivot = new THREE.Group();
     pivot.position.set(x, 1.52, 0);
-    var m = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.62, 6), shirtMat);
+    var m = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.62, 8), shirtMat);
     m.position.y = -0.31; m.castShadow = true; pivot.add(m);
-    var shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.12, 7, 6), gearMat);
+    var shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 7), gearMat);
     shoulder.position.y = -0.04; pivot.add(shoulder);
-    var hand = new THREE.Mesh(new THREE.SphereGeometry(0.075, 6, 6),
-      new THREE.MeshLambertMaterial({ color: 0x1f2226 }));
-    hand.position.y = -0.64; pivot.add(hand);
+    var elbow = new THREE.Mesh(new THREE.SphereGeometry(0.082, 8, 7), shirtMat);
+    elbow.position.y = -0.6; pivot.add(elbow);
+    var forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.07, 0.3, 8), shirtMat);
+    forearm.position.y = -0.75; pivot.add(forearm);
+    var hand = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 7),
+      new THREE.MeshStandardMaterial({ color: 0x1f2226, roughness: 0.8 }));
+    hand.position.y = -0.92; pivot.add(hand);
     g.add(pivot);
     return pivot;
   }
   var lArm = arm(-0.34), rArm = arm(0.34);
   rArm.rotation.x = -1.35;
 
-  var head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8),
-    new THREE.MeshLambertMaterial({ color: skin }));
+  var head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), skinMat);
+  head.scale.set(0.92, 1.05, 0.98);
   head.position.y = 1.86; head.castShadow = true; g.add(head);
+  var neck = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 0.14, 8), skinMat);
+  neck.position.y = 1.66; g.add(neck);
 
-  var eyeMat = new THREE.MeshLambertMaterial({ color: 0x1a1a1a });
+  var eyeMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.4 });
   var eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), eyeMat);
   eyeL.position.set(-0.08, 1.9, 0.19); g.add(eyeL);
   var eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), eyeMat);
   eyeR.position.set(0.08, 1.9, 0.19); g.add(eyeR);
-  var nose = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.07, 0.05),
-    new THREE.MeshLambertMaterial({ color: skin }));
+  var nose = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.07, 0.05), skinMat);
   nose.position.set(0, 1.85, 0.21); g.add(nose);
   var mouth = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.02, 0.03),
-    new THREE.MeshLambertMaterial({ color: 0x8a5a50 }));
+    new THREE.MeshStandardMaterial({ color: 0x8a5a50, roughness: 0.6 }));
   mouth.position.set(0, 1.77, 0.2); g.add(mouth);
 
   var masked = Math.random() < 0.55;
   if (masked) {
-    var mask = new THREE.Mesh(new THREE.SphereGeometry(0.225, 10, 8, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5),
-      new THREE.MeshLambertMaterial({ color: randi(0, 1) ? 0x2b2f35 : 0x3d3a30 }));
+    var mask = new THREE.Mesh(new THREE.SphereGeometry(0.225, 12, 10, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5),
+      new THREE.MeshStandardMaterial({ color: randi(0, 1) ? 0x2b2f35 : 0x3d3a30, roughness: 0.85 }));
     mask.position.y = 1.845; g.add(mask);
-    var scarf = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.245, 0.12, 10),
-      new THREE.MeshLambertMaterial({ color: 0x33362e }));
+    var scarf = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.245, 0.12, 12),
+      new THREE.MeshStandardMaterial({ color: 0x33362e, roughness: 0.85 }));
     scarf.position.y = 1.72; g.add(scarf);
   }
 
@@ -691,8 +734,16 @@ function makeCharacterMesh(color) {
     var helmet = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), headgear);
     helmet.position.y = 1.87; helmet.castShadow = true; g.add(helmet);
     var strap = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.02, 6, 12),
-      new THREE.MeshLambertMaterial({ color: 0x1d2024 }));
+      new THREE.MeshStandardMaterial({ color: 0x1d2024, roughness: 0.7 }));
     strap.position.y = 1.79; strap.rotation.x = Math.PI / 2; g.add(strap);
+    var goggleBand = new THREE.Mesh(new THREE.CylinderGeometry(0.255, 0.255, 0.09, 12, 1, true),
+      new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.5, side: THREE.DoubleSide }));
+    goggleBand.position.y = 1.93; g.add(goggleBand);
+    var lensMat = new THREE.MeshStandardMaterial({ color: 0x2a3d4a, roughness: 0.25, metalness: 0.5 });
+    var lensL = new THREE.Mesh(new THREE.CircleGeometry(0.07, 10), lensMat);
+    lensL.position.set(-0.1, 1.93, 0.225); lensL.rotation.y = 0.28; g.add(lensL);
+    var lensR = new THREE.Mesh(new THREE.CircleGeometry(0.07, 10), lensMat);
+    lensR.position.set(0.1, 1.93, 0.225); lensR.rotation.y = -0.28; g.add(lensR);
     if (Math.random() < 0.4) {
       var nvg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, 0.1),
         new THREE.MeshLambertMaterial({ color: 0x17191c }));
