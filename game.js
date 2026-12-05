@@ -711,6 +711,33 @@ texLoader.load('assets/tex/metal_shed_nor.jpg', function (t) {
   shedRealMat.normalScale = new THREE.Vector2(0.7, 0.7);
   shedRealMat.needsUpdate = true;
 }, undefined, function () {});
+/* ---------- real tree models (Quaternius NormalTrees, CC0) ---------- */
+var treeTemplates = null;
+var treeTemplateH = [];
+try {
+  if (THREE.GLTFLoader) {
+    new THREE.GLTFLoader().load('assets/trees.glb', function (gltf) {
+      try {
+        treeTemplates = [];
+        gltf.scene.updateMatrixWorld(true);
+        gltf.scene.traverse(function (o) {
+          if (o.isMesh && o.material) {
+            var mm = o.material;
+            if (mm.transparent) { mm.transparent = false; mm.alphaTest = 0.45; mm.side = THREE.DoubleSide; mm.roughness = 1; }
+            else { mm.roughness = 0.9; mm.metalness = 0; }
+            mm.needsUpdate = true;
+          }
+        });
+        gltf.scene.children.forEach(function (child) {
+          var box = new THREE.Box3().setFromObject(child);
+          var h = box.max.y - box.min.y;
+          if (h > 0.5) { treeTemplates.push(child); treeTemplateH.push(h); }
+        });
+      } catch (eTpl) {}
+    }, undefined, function () {});
+  }
+} catch (eGltf) {}
+
 var refLeafDarkA = new THREE.MeshStandardMaterial({ color: 0x9cb48e, map: leafTex, roughness: 1 });
 var refLeafDarkB = new THREE.MeshStandardMaterial({ color: 0x8ba47f, map: leafTex, roughness: 1 });
 var refLeafLight = new THREE.MeshStandardMaterial({ color: 0xf2fadf, map: leafTex, roughness: 1 });
@@ -734,6 +761,21 @@ function lumpyLeafGeo(seed) {
 var leafGeoPool = [lumpyLeafGeo(1.3), lumpyLeafGeo(4.1), lumpyLeafGeo(7.7), lumpyLeafGeo(10.9)];
 
 function addTree(x, z) {
+  if (treeTemplates && treeTemplates.length) {
+    var ti = randi(0, treeTemplates.length - 1);
+    var tpl = treeTemplates[ti];
+    var tree = tpl.clone();
+    var ts = rand(5.2, 8.4) / (treeTemplateH[ti] || 5);
+    tree.scale.set(ts, ts, ts);
+    tree.rotation.y = rand(0, Math.PI * 2);
+    tree.position.set(x, 0, z);
+    tree.traverse(function (o) {
+      if (o.isMesh) { o.castShadow = !o.material.alphaTest; o.receiveShadow = false; }
+    });
+    scene.add(tree);
+    colliders.push({ x: x, z: z, hx: 0.7, hz: 0.7 });
+    return;
+  }
   var th = rand(3.0, 4.2);
   var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.5, th, 9), barkMat);
   trunk.position.set(x, th / 2, z);
