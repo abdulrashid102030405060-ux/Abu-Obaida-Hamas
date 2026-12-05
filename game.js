@@ -711,6 +711,9 @@ texLoader.load('assets/tex/metal_shed_nor.jpg', function (t) {
   shedRealMat.normalScale = new THREE.Vector2(0.7, 0.7);
   shedRealMat.needsUpdate = true;
 }, undefined, function () {});
+var refLeafDarkA = new THREE.MeshStandardMaterial({ color: 0xb0c4a0, map: leafTex, roughness: 1 });
+var refLeafDarkB = new THREE.MeshStandardMaterial({ color: 0xa2b892, map: leafTex, roughness: 1 });
+var refLeafLight = new THREE.MeshStandardMaterial({ color: 0xe4efd2, map: leafTex, roughness: 1 });
 var barkMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: barkTex, roughness: 0.95 });
 var pineLeafMat = new THREE.MeshStandardMaterial({ color: 0x39592a, map: leafTex, roughness: 1 });
 var broadLeafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: leafTex, roughness: 1 });
@@ -732,7 +735,7 @@ var leafGeoPool = [lumpyLeafGeo(1.3), lumpyLeafGeo(4.1), lumpyLeafGeo(7.7), lump
 
 function addTree(x, z) {
   var th = rand(3.0, 4.2);
-  var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.42, th, 8), barkMat);
+  var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.5, th, 9), barkMat);
   trunk.position.set(x, th / 2, z);
   trunk.rotation.z = rand(-0.05, 0.05);
   trunk.rotation.x = rand(-0.05, 0.05);
@@ -742,7 +745,7 @@ function addTree(x, z) {
   flare.position.set(x, 0.3, z);
   flare.castShadow = true;
   scene.add(flare);
-  if (Math.random() < 0.45) {
+  if (Math.random() < 0.4) {
     var pm = Math.random() < 0.5 ? pineLeafMat : pineLeafMat2;
     for (var pt = 0; pt < 4; pt++) {
       var f = 1 - pt / 4;
@@ -754,22 +757,27 @@ function addTree(x, z) {
       scene.add(cone);
     }
   } else {
-    var bY = th + rand(0.4, 0.8);
-    var bm = Math.random() < 0.5 ? broadLeafMat : broadLeafMat2;
-    for (var br = 0; br < 4; br++) {
-      var ba = br * 1.57 + rand(-0.3, 0.3);
-      var branch = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.1, 1.4, 5), barkMat);
-      branch.position.set(x + Math.cos(ba) * 0.6, bY - 0.4 + br * 0.22, z + Math.sin(ba) * 0.6);
-      branch.rotation.z = Math.cos(ba) * 0.9;
-      branch.rotation.x = -Math.sin(ba) * 0.9;
+    var bY = th + rand(0.9, 1.4);
+    var darkM = Math.random() < 0.5 ? refLeafDarkA : refLeafDarkB;
+    for (var br = 0; br < 3; br++) {
+      var ba = br * 2.09 + rand(-0.35, 0.35);
+      var blen = rand(1.6, 2.2);
+      var branch = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.17, blen, 6), barkMat);
+      branch.position.set(x + Math.cos(ba) * blen * 0.34, bY - 0.8 + br * 0.45, z + Math.sin(ba) * blen * 0.34);
+      branch.rotation.z = Math.cos(ba) * 0.5;
+      branch.rotation.x = -Math.sin(ba) * 0.5;
       branch.castShadow = true;
       scene.add(branch);
     }
-    for (var cn = 0; cn < 6; cn++) {
-      var cr = rand(1.0, 1.8);
-      var crown = new THREE.Mesh(leafGeoPool[randi(0, leafGeoPool.length - 1)], bm);
-      crown.position.set(x + rand(-1.1, 1.1), bY + rand(-0.2, 1.3), z + rand(-1.1, 1.1));
-      crown.scale.set(cr, cr * rand(0.75, 0.95), cr);
+    for (var cn = 0; cn < 9; cn++) {
+      var ang = (cn / 9) * Math.PI * 2 + rand(-0.3, 0.3);
+      var ringR = cn === 0 ? 0 : (cn % 2 === 0 ? rand(1.5, 2.1) : rand(0.8, 1.3));
+      var hFrac = cn === 0 ? 0.5 : rand(0.22, 0.84);
+      var cr = cn === 0 ? rand(2.0, 2.4) : rand(1.3, 1.9);
+      var crown = new THREE.Mesh(leafGeoPool[randi(0, leafGeoPool.length - 1)],
+        (hFrac > 0.62 && cn % 3 === 0) ? refLeafLight : darkM);
+      crown.position.set(x + Math.cos(ang) * ringR, bY + hFrac * 2.4 - 0.7, z + Math.sin(ang) * ringR);
+      crown.scale.set(cr, cr * rand(0.72, 0.85), cr);
       crown.rotation.y = rand(0, Math.PI * 2);
       crown.castShadow = true;
       scene.add(crown);
