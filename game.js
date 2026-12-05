@@ -53,17 +53,29 @@ function makeCanvasTex(size, draw, repX, repY) {
 }
 
 var grassTex = makeCanvasTex(512, function (ctx, s) {
-  ctx.fillStyle = '#5a7a3f';
+  ctx.fillStyle = '#7d7a48';
   ctx.fillRect(0, 0, s, s);
   for (var i = 0; i < 9000; i++) {
-    var g = 90 + Math.random() * 60;
-    ctx.fillStyle = 'rgb(' + Math.floor(g * 0.55) + ',' + Math.floor(g) + ',' + Math.floor(g * 0.4) + ')';
+    var dry = Math.random();
+    if (dry < 0.55) {
+      var g = 100 + Math.random() * 55;
+      ctx.fillStyle = 'rgb(' + Math.floor(g) + ',' + Math.floor(g * 0.98) + ',' + Math.floor(g * 0.55) + ')';
+    } else {
+      var g2 = 110 + Math.random() * 60;
+      ctx.fillStyle = 'rgb(' + Math.floor(g2 * 0.62) + ',' + Math.floor(g2 * 0.85) + ',' + Math.floor(g2 * 0.42) + ')';
+    }
     ctx.fillRect(Math.random() * s, Math.random() * s, 1.5, 1 + Math.random() * 3);
   }
-  for (var d = 0; d < 24; d++) {
-    ctx.fillStyle = 'rgba(122, 98, 66, ' + (0.15 + Math.random() * 0.2) + ')';
+  for (var d = 0; d < 46; d++) {
+    ctx.fillStyle = 'rgba(150, 124, 84, ' + (0.2 + Math.random() * 0.3) + ')';
     ctx.beginPath();
-    ctx.arc(Math.random() * s, Math.random() * s, 8 + Math.random() * 26, 0, Math.PI * 2);
+    ctx.arc(Math.random() * s, Math.random() * s, 10 + Math.random() * 40, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (var dk = 0; dk < 18; dk++) {
+    ctx.fillStyle = 'rgba(96, 78, 52, ' + (0.12 + Math.random() * 0.18) + ')';
+    ctx.beginPath();
+    ctx.arc(Math.random() * s, Math.random() * s, 6 + Math.random() * 22, 0, Math.PI * 2);
     ctx.fill();
   }
 }, MAP_SIZE / 16, MAP_SIZE / 16);
@@ -103,17 +115,27 @@ var roofTex = makeCanvasTex(256, function (ctx, s) {
 }, 2, 2);
 
 var roadTex = makeCanvasTex(256, function (ctx, s) {
-  ctx.fillStyle = '#6d6d68';
+  ctx.fillStyle = '#9b7f55';
   ctx.fillRect(0, 0, s, s);
   for (var i = 0; i < 4000; i++) {
-    var v = 90 + Math.random() * 50;
-    ctx.fillStyle = 'rgba(' + v + ',' + v + ',' + (v - 6) + ',0.5)';
+    var v = 120 + Math.random() * 70;
+    ctx.fillStyle = 'rgba(' + v + ',' + Math.floor(v * 0.82) + ',' + Math.floor(v * 0.56) + ',0.5)';
     ctx.fillRect(Math.random() * s, Math.random() * s, 2, 2);
   }
-  for (var p = 0; p < 10; p++) {
-    ctx.fillStyle = 'rgba(180,175,160,' + (0.05 + Math.random() * 0.1) + ')';
+  for (var p = 0; p < 14; p++) {
+    ctx.fillStyle = 'rgba(140, 112, 72,' + (0.1 + Math.random() * 0.18) + ')';
     ctx.beginPath();
-    ctx.arc(Math.random() * s, Math.random() * s, 10 + Math.random() * 30, 0, Math.PI * 2);
+    ctx.arc(Math.random() * s, Math.random() * s, 10 + Math.random() * 34, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (var rutt = 0; rutt < 3; rutt++) {
+    ctx.fillStyle = 'rgba(110, 88, 58, 0.22)';
+    ctx.fillRect(s * 0.2 + rutt * 44, 0, 10, s);
+  }
+  for (var st = 0; st < 26; st++) {
+    ctx.fillStyle = 'rgba(90, 76, 56, 0.5)';
+    ctx.beginPath();
+    ctx.arc(Math.random() * s, Math.random() * s, 1 + Math.random() * 2.4, 0, Math.PI * 2);
     ctx.fill();
   }
 }, 1, 6);
@@ -193,7 +215,7 @@ function addBox(x, z, w, d, h, color, collide) {
   return m;
 }
 
-var wallColors = [0xb9a88f, 0x9a9488, 0xa3866f, 0x8f937d, 0xb2a48a, 0x8a8f96];
+var wallColors = [0xd8d2c4, 0xe0dbcd, 0xb9a88f, 0xd8d2c4, 0x9a9488, 0xe0dbcd, 0xa3866f, 0x8f937d];
 function addBuilding(cx, cz) {
   var w = rand(8, 16), d = rand(8, 16), h = rand(4, 9);
   var c = wallColors[randi(0, wallColors.length - 1)];
@@ -217,6 +239,36 @@ function addBuilding(cx, cz) {
       new THREE.MeshBasicMaterial({ color: 0x35506b }));
     win.position.set(cx + i * w * 0.28, h * 0.6, cz + d / 2 + 0.05);
     scene.add(win);
+  }
+  if (h > 5.5 && Math.random() < 0.6) {
+    var bY = h * 0.52;
+    var slab = new THREE.Mesh(new THREE.BoxGeometry(w * 0.55, 0.18, 1.5),
+      new THREE.MeshLambertMaterial({ color: 0xc9c2b2 }));
+    slab.position.set(cx, bY, cz + d / 2 + 0.75);
+    slab.castShadow = slab.receiveShadow = true;
+    scene.add(slab);
+    var railMat = new THREE.MeshLambertMaterial({ color: 0x6b6f74 });
+    for (var rb = 0; rb < 6; rb++) {
+      var bar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.9, 0.06), railMat);
+      bar.position.set(cx - w * 0.275 + rb * (w * 0.55 / 5), bY + 0.55, cz + d / 2 + 1.45);
+      scene.add(bar);
+    }
+    var topRail = new THREE.Mesh(new THREE.BoxGeometry(w * 0.55, 0.08, 0.1), railMat);
+    topRail.position.set(cx, bY + 1.0, cz + d / 2 + 1.45);
+    scene.add(topRail);
+    var sideL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.0, 1.5), railMat);
+    sideL.position.set(cx - w * 0.275, bY + 0.55, cz + d / 2 + 0.75);
+    scene.add(sideL);
+    var sideR = sideL.clone();
+    sideR.position.x = cx + w * 0.275;
+    scene.add(sideR);
+    for (var bp = 0; bp < 2; bp++) {
+      var post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, bY, 6),
+        new THREE.MeshLambertMaterial({ color: 0xbdb6a6 }));
+      post.position.set(cx + (bp === 0 ? -w * 0.24 : w * 0.24), bY / 2, cz + d / 2 + 1.4);
+      post.castShadow = true;
+      scene.add(post);
+    }
   }
 }
 
@@ -291,18 +343,23 @@ for (var rd = 0; rd < towns.length; rd++) {
 }
 var dirtGeo = new THREE.CircleGeometry(1, 10);
 var dirtColors = [0x8a6f4d, 0x9c7f56, 0x7d6543];
-for (var dp = 0; dp < 60; dp++) {
+for (var dp = 0; dp < 90; dp++) {
   var dirt = new THREE.Mesh(dirtGeo, new THREE.MeshLambertMaterial({ color: dirtColors[randi(0, 2)] }));
   var dS = rand(2, 6);
   dirt.scale.set(dS, dS, dS);
   dirt.rotation.x = -Math.PI / 2;
   dirt.rotation.z = rand(0, Math.PI * 2);
-  dirt.position.set(rand(-HALF * 0.9, HALF * 0.9), 0.015, rand(-HALF * 0.9, HALF * 0.9));
+  if (dp < 30) {
+    var dtTown = towns[randi(0, towns.length - 1)];
+    dirt.position.set(dtTown.x + rand(-30, 30), 0.015, dtTown.z + rand(-30, 30));
+  } else {
+    dirt.position.set(rand(-HALF * 0.9, HALF * 0.9), 0.015, rand(-HALF * 0.9, HALF * 0.9));
+  }
   scene.add(dirt);
 }
 var bushGeo = new THREE.SphereGeometry(1, 7, 6);
 for (var bu = 0; bu < 120; bu++) {
-  var bush = new THREE.Mesh(bushGeo, new THREE.MeshLambertMaterial({ color: Math.random() < 0.5 ? 0x4a6b34 : 0x3f6b2d }));
+  var bush = new THREE.Mesh(bushGeo, new THREE.MeshLambertMaterial({ color: Math.random() < 0.5 ? 0x6b6b3a : 0x5d6b34 }));
   var bS = rand(0.5, 1.0);
   bush.scale.set(bS, bS * 0.65, bS);
   bush.position.set(rand(-HALF * 0.95, HALF * 0.95), bS * 0.4, rand(-HALF * 0.95, HALF * 0.95));
@@ -312,8 +369,27 @@ for (var bu = 0; bu < 120; bu++) {
 
 /* ---------- old rusted vehicles (drivable) ---------- */
 var vehicles = [];
-var RUST_COLORS = [0x8a5a3a, 0x7d8a5a, 0x9a4f3d, 0x707068, 0x8a7040];
-function makeVehicleMesh(color) {
+var RUST_COLORS = [0x8a5a3a, 0x6e4a30, 0x9a4f3d, 0x7d6a48, 0x8a7040, 0x5e4630];
+function makeNumberPlateTex() {
+  var c = document.createElement('canvas');
+  c.width = 128; c.height = 64;
+  var x = c.getContext('2d');
+  x.fillStyle = '#c9b98a';
+  x.fillRect(0, 0, 128, 64);
+  x.fillStyle = '#3a3226';
+  x.font = 'bold 44px monospace';
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.fillText('000', 64, 36);
+  x.strokeStyle = 'rgba(60,50,36,0.6)';
+  x.lineWidth = 4;
+  x.strokeRect(3, 3, 122, 58);
+  var t = new THREE.CanvasTexture(c);
+  return t;
+}
+var plateTex = makeNumberPlateTex();
+var plateMat = new THREE.MeshLambertMaterial({ color: 0xffffff, map: plateTex });
+function makeVehicleMesh(color, isTruck) {
   var g = new THREE.Group();
   var bodyMat = new THREE.MeshLambertMaterial({ color: color });
   var body = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.75, 4.2), bodyMat);
@@ -326,6 +402,31 @@ function makeVehicleMesh(color) {
   var windshield = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.5),
     new THREE.MeshLambertMaterial({ color: 0x2b3540 }));
   windshield.position.set(0, 1.5, 0.56); windshield.rotation.x = -0.25; g.add(windshield);
+  if (isTruck) {
+    var cab = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.15, 1.5), bodyMat);
+    cab.position.set(0, 1.55, 1.35); cab.castShadow = true; g.add(cab);
+    var cabWin = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.55),
+      new THREE.MeshLambertMaterial({ color: 0x2b3540 }));
+    cabWin.position.set(0, 1.85, 2.11); g.add(cabWin);
+    var bedFloor = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.2, 3.0),
+      new THREE.MeshLambertMaterial({ color: 0x4a3a28 }));
+    bedFloor.position.set(0, 1.05, -0.75); g.add(bedFloor);
+    var bedSideL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.6, 3.0), bodyMat);
+    bedSideL.position.set(-1.0, 1.45, -0.75); bedSideL.castShadow = true; g.add(bedSideL);
+    var bedSideR = bedSideL.clone();
+    bedSideR.position.x = 1.0;
+    g.add(bedSideR);
+    var bedBack = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.6, 0.12), bodyMat);
+    bedBack.position.set(0, 1.45, -2.22); g.add(bedBack);
+    var plateL = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.65), plateMat);
+    plateL.position.set(-1.07, 1.45, -0.75);
+    plateL.rotation.y = -Math.PI / 2;
+    g.add(plateL);
+    var plateR = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.65), plateMat);
+    plateR.position.set(1.07, 1.45, -0.75);
+    plateR.rotation.y = Math.PI / 2;
+    g.add(plateR);
+  }
   for (var r = 0; r < 3; r++) {
     var rust = new THREE.Mesh(new THREE.BoxGeometry(rand(0.3, 0.6), rand(0.2, 0.4), rand(0.3, 0.6)),
       new THREE.MeshLambertMaterial({ color: 0x5e3a26 }));
@@ -333,9 +434,11 @@ function makeVehicleMesh(color) {
     g.add(rust);
   }
   var wheels = [];
-  var wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.32, 10);
+  var wheelGeo = new THREE.CylinderGeometry(isTruck ? 0.52 : 0.42, isTruck ? 0.52 : 0.42, 0.32, 10);
   var wheelMat = new THREE.MeshLambertMaterial({ color: 0x1a1c1f });
-  var wpos = [[-1.0, 1.45], [1.0, 1.45], [-1.0, -1.45], [1.0, -1.45]];
+  var wpos = isTruck
+    ? [[-1.0, 1.6], [1.0, 1.6], [-1.0, -1.7], [1.0, -1.7]]
+    : [[-1.0, 1.45], [1.0, 1.45], [-1.0, -1.45], [1.0, -1.45]];
   for (var w = 0; w < 4; w++) {
     var pivot = new THREE.Group();
     pivot.position.set(wpos[w][0], 0.42, wpos[w][1]);
@@ -349,8 +452,8 @@ function makeVehicleMesh(color) {
   g.userData.wheels = wheels;
   return g;
 }
-function spawnVehicle(x, z, rotY) {
-  var mesh = makeVehicleMesh(RUST_COLORS[randi(0, RUST_COLORS.length - 1)]);
+function spawnVehicle(x, z, rotY, isTruck) {
+  var mesh = makeVehicleMesh(RUST_COLORS[randi(0, RUST_COLORS.length - 1)], isTruck);
   mesh.position.set(x, 0, z);
   mesh.rotation.y = rotY;
   scene.add(mesh);
@@ -370,7 +473,7 @@ for (var vs = 0; vs < 12; vs++) {
       if (Math.abs(ccv.x - vx) < ccv.hx + 4.5 && Math.abs(ccv.z - vz) < ccv.hz + 4.5) { blocked = true; break; }
     }
   }
-  spawnVehicle(vx, vz, rand(0, Math.PI * 2));
+  spawnVehicle(vx, vz, rand(0, Math.PI * 2), vs % 3 === 0);
 }
 
 function nearVehicle(r) {
