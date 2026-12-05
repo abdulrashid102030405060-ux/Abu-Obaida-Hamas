@@ -197,7 +197,7 @@ glowGrad.addColorStop(0.25, 'rgba(255,235,170,0.75)');
 glowGrad.addColorStop(1, 'rgba(255,220,140,0)');
 glowCtx.fillStyle = glowGrad;
 glowCtx.fillRect(0, 0, 128, 128);
-var sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(glowCanvas), transparent: true, opacity: 0.9, fog: false }));
+var sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(glowCanvas), transparent: true, opacity: 0.5, fog: false }));
 sunGlow.scale.set(150, 150, 1);
 sunGlow.position.set(280, 380, 180);
 scene.add(sunGlow);
@@ -1192,10 +1192,10 @@ function makeBot(i) {
 var loot = [];
 var lootGeoSmall = new THREE.BoxGeometry(0.55, 0.35, 0.55);
 var MATS = {
-  weapon: new THREE.MeshLambertMaterial({ color: 0xffd76a }),
-  armor: new THREE.MeshLambertMaterial({ color: 0x54a0ff }),
-  med: new THREE.MeshLambertMaterial({ color: 0x2ecc71 }),
-  ammo: new THREE.MeshLambertMaterial({ color: 0xb0b7bd })
+  weapon: new THREE.MeshStandardMaterial({ color: 0xb89b56, roughness: 0.5, metalness: 0.4 }),
+  armor: new THREE.MeshStandardMaterial({ color: 0x46687e, roughness: 0.7 }),
+  med: new THREE.MeshStandardMaterial({ color: 0x5f8f6b, roughness: 0.8 }),
+  ammo: new THREE.MeshStandardMaterial({ color: 0x7d837d, roughness: 0.85 })
 };
 var LOOT_LABEL = { weapon: 'অস্ত্র', armor: 'আর্মার', med: 'মেডকিট', ammo: 'গুলি' };
 
@@ -1243,8 +1243,8 @@ function spawnLoot(x, z, kind, item) {
   m.position.set(x, 0.5, z);
   m.castShadow = true;
   scene.add(m);
-  var beam = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 5, 8, 1, true),
-    new THREE.MeshBasicMaterial({ color: MATS[kind].color, transparent: true, opacity: 0.18, side: THREE.DoubleSide }));
+  var beam = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 4, 8, 1, true),
+    new THREE.MeshBasicMaterial({ color: MATS[kind].color, transparent: true, opacity: 0.09, side: THREE.DoubleSide }));
   beam.position.set(x, 2.5, z);
   scene.add(beam);
   loot.push({ x: x, z: z, kind: kind, item: item, mesh: m, beam: beam, taken: false });
@@ -1280,7 +1280,7 @@ var PHASES = [
 var zone = { cx: 0, cz: 0, r: HALF * 1.15, tx: 0, tz: 0, tr: HALF * 1.15, phase: 0, timer: 12, waiting: true, dps: 1 };
 var zoneWall = new THREE.Mesh(
   new THREE.CylinderGeometry(1, 1, 60, 64, 1, true),
-  new THREE.MeshBasicMaterial({ color: 0x54a0ff, transparent: true, opacity: 0.22, side: THREE.DoubleSide })
+  new THREE.MeshBasicMaterial({ color: 0x3a6ac8, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false })
 );
 zoneWall.position.y = 29;
 scene.add(zoneWall);
@@ -1321,7 +1321,7 @@ var effects = [];
 var bloodDrops = [];
 var bloodMat = new THREE.MeshBasicMaterial({ color: 0x8a1010, transparent: true, opacity: 0.9 });
 var poolMat = new THREE.MeshBasicMaterial({ color: 0x6e0c0c, transparent: true, opacity: 0.8 });
-var flashMat = new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0.95 });
+var flashMat = new THREE.MeshBasicMaterial({ color: 0xe8c880, transparent: true, opacity: 0.8 });
 var bloodGeo = new THREE.SphereGeometry(0.06, 5, 4);
 var poolGeo = new THREE.CircleGeometry(1, 12);
 var flashGeo = new THREE.SphereGeometry(0.16, 6, 6);
@@ -1368,7 +1368,7 @@ function spawnMuzzleFlash(x, y, z) {
 var tracers = [];
 function tracer(from, to, color) {
   var g = new THREE.BufferGeometry().setFromPoints([from, to]);
-  var line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: color || 0xffe9a0, transparent: true, opacity: 0.85 }));
+  var line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: color || 0xf2dfa8, transparent: true, opacity: 0.55 }));
   scene.add(line);
   tracers.push({ line: line, life: 0.06 });
 }
@@ -1993,7 +1993,7 @@ function loop(t) {
     clouds[cc2].position.x += dt * 2;
     if (clouds[cc2].position.x > 550) clouds[cc2].position.x = -550;
   }
-  zoneWall.material.opacity = 0.18 + Math.sin(perfNow * 2) * 0.07;
+  zoneWall.material.opacity = 0.11 + Math.sin(perfNow * 2) * 0.035;
   water.position.y = -0.4 + Math.sin(perfNow * 0.6) * 0.05;
 
   for (var bd = bloodDrops.length - 1; bd >= 0; bd--) {
