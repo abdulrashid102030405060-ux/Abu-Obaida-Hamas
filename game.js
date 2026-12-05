@@ -712,6 +712,33 @@ texLoader.load('assets/tex/metal_shed_nor.jpg', function (t) {
   shedRealMat.needsUpdate = true;
 }, undefined, function () {});
 /* ---------- real tree models (Quaternius NormalTrees, CC0) ---------- */
+function makeFoliageTex() {
+  var c = document.createElement('canvas');
+  c.width = c.height = 512;
+  var ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 512, 512);
+  var tones = ['#1c3a10', '#25491a', '#2e5a1c', '#3a6b22', '#4a7d2b', '#5f9436', '#78aa42'];
+  for (var i = 0; i < 2600; i++) {
+    var x = Math.random() * 512, y = Math.random() * 512;
+    var rot = Math.random() * Math.PI;
+    var ln = 7 + Math.random() * 11, wd = 3 + Math.random() * 5;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.fillStyle = tones[Math.floor(Math.random() * tones.length)];
+    ctx.globalAlpha = 0.85 + Math.random() * 0.15;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, ln, wd, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  var t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.encoding = THREE.sRGBEncoding;
+  t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 4);
+  return t;
+}
+var foliageTex = makeFoliageTex();
 var treeTemplates = null;
 var treeTemplateH = [];
 try {
@@ -723,8 +750,14 @@ try {
         gltf.scene.traverse(function (o) {
           if (o.isMesh && o.material) {
             var mm = o.material;
-            if (mm.transparent) { mm.transparent = false; mm.alphaTest = 0.45; mm.side = THREE.DoubleSide; mm.roughness = 1; }
-            else { mm.roughness = 0.9; mm.metalness = 0; }
+            if (mm.transparent) {
+              mm.map = foliageTex;
+              mm.color.set(0xffffff);
+              mm.transparent = false;
+              mm.alphaTest = 0.4;
+              mm.side = THREE.DoubleSide;
+              mm.roughness = 1;
+            } else { mm.roughness = 0.9; mm.metalness = 0; }
             mm.needsUpdate = true;
           }
         });
