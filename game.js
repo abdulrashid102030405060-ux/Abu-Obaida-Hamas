@@ -23,6 +23,9 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+renderer.outputEncoding = THREE.sRGBEncoding;
 
 var scene = new THREE.Scene();
 scene.background = new THREE.Color(0xbcd4e4);
@@ -49,6 +52,8 @@ function makeCanvasTex(size, draw, repX, repY) {
   var t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(repX || 1, repY || 1);
+  t.encoding = THREE.sRGBEncoding;
+  t.anisotropy = 4;
   return t;
 }
 
@@ -245,15 +250,15 @@ function addBuilding(cx, cz) {
   var isBrick = Math.random() < 0.45;
   var c = wallColors[randi(0, wallColors.length - 1)];
   var wallMat = isBrick
-    ? new THREE.MeshLambertMaterial({ color: Math.random() < 0.6 ? 0xffffff : 0xd89a68, map: brickTex })
-    : new THREE.MeshLambertMaterial({ color: c, map: wallTex });
+    ? new THREE.MeshStandardMaterial({ color: Math.random() < 0.6 ? 0xffffff : 0xd89a68, map: brickTex, roughness: 0.92 })
+    : new THREE.MeshStandardMaterial({ color: c, map: wallTex, roughness: 0.9 });
   var walls = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
   walls.position.set(cx, h / 2, cz);
   walls.castShadow = walls.receiveShadow = true;
   scene.add(walls);
   colliders.push({ x: cx, z: cz, hx: w / 2 + 0.3, hz: d / 2 + 0.3 });
   var roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.4, d + 0.4),
-    new THREE.MeshLambertMaterial({ color: 0xffffff, map: roofTex }));
+    new THREE.MeshStandardMaterial({ color: 0xffffff, map: roofTex, roughness: 0.7, metalness: 0.35 }));
   roof.position.set(cx, h + 0.2, cz);
   roof.castShadow = roof.receiveShadow = true;
   scene.add(roof);
@@ -282,7 +287,7 @@ function addBuilding(cx, cz) {
   scene.add(door);
   var frameMat = new THREE.MeshLambertMaterial({ color: 0xece8dc });
   var plankMat = new THREE.MeshLambertMaterial({ color: 0x6e5a3e });
-  var glassMat = new THREE.MeshBasicMaterial({ color: 0x35506b });
+  var glassMat = new THREE.MeshStandardMaterial({ color: 0x41607a, roughness: 0.18, metalness: 0.75 });
   var winPerFloor = w > 11 ? 3 : 2;
   for (var fl = 0; fl < floors; fl++) {
     var wy = 1.9 + fl * 3.1;
@@ -304,7 +309,18 @@ function addBuilding(cx, cz) {
         win.position.set(wx, wy, cz + d / 2 + 0.1);
         scene.add(win);
       }
+      var sill = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.1, 0.22), frameMat);
+      sill.position.set(wx, wy - 0.8, cz + d / 2 + 0.12);
+      sill.castShadow = true;
+      scene.add(sill);
     }
+  }
+  if (Math.random() < 0.5) {
+    var ac = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.5, 0.4),
+      new THREE.MeshStandardMaterial({ color: 0xdcdcda, roughness: 0.5, metalness: 0.3 }));
+    ac.position.set(cx + rand(-w * 0.3, w * 0.3), rand(1.6, h - 1.2), cz + d / 2 + 0.25);
+    ac.castShadow = true;
+    scene.add(ac);
   }
   if (floors > 1 && Math.random() < 0.55) {
     var stMat = new THREE.MeshLambertMaterial({ color: isBrick ? 0x8a5a3e : 0xa89f8c });
@@ -370,27 +386,69 @@ function addShed(cx, cz) {
   door2.position.set(cx, 1.0, cz + d / 2 + 0.05);
   scene.add(door2);
 }
+var barkTex = makeCanvasTex(128, function (ctx, s) {
+  ctx.fillStyle = '#5f4a33';
+  ctx.fillRect(0, 0, s, s);
+  for (var vst = 0; vst < 60; vst++) {
+    ctx.strokeStyle = 'rgba(' + (40 + Math.random() * 40) + ',' + (30 + Math.random() * 28) + ',' + (20 + Math.random() * 20) + ',' + (0.25 + Math.random() * 0.4) + ')';
+    ctx.lineWidth = 1 + Math.random() * 3;
+    var vx = Math.random() * s;
+    ctx.beginPath();
+    ctx.moveTo(vx, 0);
+    ctx.bezierCurveTo(vx + rand(-8, 8), s * 0.33, vx + rand(-8, 8), s * 0.66, vx + rand(-10, 10), s);
+    ctx.stroke();
+  }
+}, 1, 2);
+var leafTex = makeCanvasTex(128, function (ctx, s) {
+  ctx.fillStyle = '#41662e';
+  ctx.fillRect(0, 0, s, s);
+  for (var lf = 0; lf < 420; lf++) {
+    var lg = Math.random();
+    ctx.fillStyle = lg < 0.4 ? 'rgba(58,92,40,0.9)' : (lg < 0.75 ? 'rgba(74,112,52,0.85)' : 'rgba(94,128,62,0.8)');
+    ctx.beginPath();
+    ctx.ellipse(Math.random() * s, Math.random() * s, 2 + Math.random() * 4, 1.4 + Math.random() * 3, Math.random() * 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (var dk2 = 0; dk2 < 14; dk2++) {
+    ctx.fillStyle = 'rgba(30,48,22,' + (0.2 + Math.random() * 0.3) + ')';
+    ctx.beginPath();
+    ctx.arc(Math.random() * s, Math.random() * s, 6 + Math.random() * 14, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}, 1, 1);
+var barkMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: barkTex, roughness: 0.95 });
+var pineLeafMat = new THREE.MeshStandardMaterial({ color: 0x39592a, map: leafTex, roughness: 1 });
+var broadLeafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: leafTex, roughness: 1 });
+
 function addTree(x, z) {
-  var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.48, 3.2, 6),
-    new THREE.MeshLambertMaterial({ color: 0x5f4229 }));
-  trunk.position.set(x, 1.6, z);
+  var th = rand(2.8, 3.6);
+  var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.46, th, 8), barkMat);
+  trunk.position.set(x, th / 2, z);
   trunk.castShadow = true;
   scene.add(trunk);
   if (Math.random() < 0.45) {
-    var pineMat = new THREE.MeshLambertMaterial({ color: Math.random() < 0.5 ? 0x2f5423 : 0x3a6329 });
-    var tiers = [[1.7, 2.2, 3.5], [1.25, 1.8, 4.8], [0.75, 1.4, 5.9]];
+    var tiers = [[1.7, 2.2, th + 1.0], [1.25, 1.8, th + 2.3], [0.75, 1.4, th + 3.4]];
     for (var pt = 0; pt < 3; pt++) {
-      var cone = new THREE.Mesh(new THREE.ConeGeometry(tiers[pt][0], tiers[pt][1], 8), pineMat);
+      var cone = new THREE.Mesh(new THREE.ConeGeometry(tiers[pt][0], tiers[pt][1], 9), pineLeafMat);
       cone.position.set(x, tiers[pt][2], z);
+      cone.rotation.y = rand(0, Math.PI);
       cone.castShadow = true;
       scene.add(cone);
     }
   } else {
-    var leaf = Math.random() < 0.5 ? 0x3f6b2d : 0x4a7a35;
-    for (var cn = 0; cn < 3; cn++) {
-      var crown = new THREE.Mesh(new THREE.SphereGeometry(rand(1.4, 2.1), 7, 6),
-        new THREE.MeshLambertMaterial({ color: leaf }));
-      crown.position.set(x + rand(-0.8, 0.8), 4 + rand(0, 0.8), z + rand(-0.8, 0.8));
+    var bY = th + rand(0.4, 0.8);
+    for (var br = 0; br < 3; br++) {
+      var branch = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.1, 1.3, 5), barkMat);
+      branch.position.set(x + Math.cos(br * 2.1) * 0.55, bY - 0.35 + br * 0.2, z + Math.sin(br * 2.1) * 0.55);
+      branch.rotation.z = Math.cos(br * 2.1) * 0.9;
+      branch.rotation.x = -Math.sin(br * 2.1) * 0.9;
+      branch.castShadow = true;
+      scene.add(branch);
+    }
+    for (var cn = 0; cn < 5; cn++) {
+      var crown = new THREE.Mesh(new THREE.SphereGeometry(rand(1.1, 1.9), 8, 7), broadLeafMat);
+      crown.position.set(x + rand(-1.0, 1.0), bY + rand(-0.2, 1.2), z + rand(-1.0, 1.0));
+      crown.scale.y = rand(0.75, 0.95);
       crown.castShadow = true;
       scene.add(crown);
     }
@@ -440,6 +498,16 @@ for (var rd = 0; rd < towns.length; rd++) {
   road.rotation.y = Math.atan2(rB.x - rA.x, rB.z - rA.z);
   road.receiveShadow = true;
   scene.add(road);
+  var rAng = Math.atan2(rB.x - rA.x, rB.z - rA.z);
+  var perpX = Math.cos(rAng), perpZ = -Math.sin(rAng);
+  var sideMat = new THREE.MeshStandardMaterial({ color: 0xb8b6ac, roughness: 0.95 });
+  for (var sw = -1; sw <= 1; sw += 2) {
+    var walk = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.14, rLen), sideMat);
+    walk.position.set((rA.x + rB.x) / 2 + perpX * 3.7 * sw, 0.07, (rA.z + rB.z) / 2 + perpZ * 3.7 * sw);
+    walk.rotation.y = rAng;
+    walk.receiveShadow = true;
+    scene.add(walk);
+  }
 }
 var dirtGeo = new THREE.CircleGeometry(1, 10);
 var dirtColors = [0x8a6f4d, 0x9c7f56, 0x7d6543];
@@ -915,6 +983,24 @@ function makeCharacterMesh(color) {
   eyeL.position.set(-0.08, 1.9, 0.19); g.add(eyeL);
   var eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), eyeMat);
   eyeR.position.set(0.08, 1.9, 0.19); g.add(eyeR);
+  var earGeo = new THREE.SphereGeometry(0.045, 6, 6);
+  var earL = new THREE.Mesh(earGeo, skinMat);
+  earL.position.set(-0.2, 1.86, 0.02);
+  earL.scale.set(0.5, 1, 0.7);
+  g.add(earL);
+  var earR = new THREE.Mesh(earGeo, skinMat);
+  earR.position.set(0.2, 1.86, 0.02);
+  earR.scale.set(0.5, 1, 0.7);
+  g.add(earR);
+  var browMat = new THREE.MeshStandardMaterial({ color: 0x2e2418, roughness: 0.9 });
+  var browL = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.018, 0.02), browMat);
+  browL.position.set(-0.08, 1.955, 0.2); g.add(browL);
+  var browR = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.018, 0.02), browMat);
+  browR.position.set(0.08, 1.955, 0.2); g.add(browR);
+  var hairMat = new THREE.MeshStandardMaterial({ color: [0x1d1712, 0x2e2418, 0x3a2c1c][randi(0, 2)], roughness: 1 });
+  var hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.215, 10, 8, Math.PI * 0.75, Math.PI * 1.5, Math.PI * 0.45, Math.PI * 0.5), hairMat);
+  hairBack.position.y = 1.87;
+  g.add(hairBack);
   var nose = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.07, 0.05), skinMat);
   nose.position.set(0, 1.85, 0.21); g.add(nose);
   var mouth = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.02, 0.03),
