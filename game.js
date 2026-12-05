@@ -1114,6 +1114,7 @@ function interactAction() {
   if (!NET.mp) {
     var v = nearVehicle(3.2);
     if (v) { enterVehicle(v); return; }
+    if (tryOpenAirdrop()) return;
   }
   tryPickup();
 }
@@ -1567,7 +1568,7 @@ var player = {
   ammo: { light: 60, heavy: 0, shell: 0 },
   mags: {},
   kills: 0, fireCd: 0, reloading: 0, healCd: 0, lastFireHeld: false, inVehicle: null,
-  meds: 0, speed: 6.4, y: 0, chute: false,
+  meds: 0, speed: 6.4, y: 0, chute: false, ads: false, crouch: false,
   mesh: makeCharacterMesh(0x4a5d3a)
 };
 scene.add(player.mesh);
@@ -1865,6 +1866,193 @@ function updateDrop(dt) {
 
 drop.planeMesh = makePlaneMesh();
 
+/* ---------- PUBG-style mechanics: airdrop, red zone (offline only) ---------- */
+var airdrop = { state: 'none', timer: 30, x: 0, z: 0, y: 0, crate: null, chute: null, smoke: [], opened: false, planeT: 0, dx: 1, dz: 0 };
+var redzone = { active: false, x: 0, z: 0, r: 42, timer: 0, next: 40, blastCd: 0, wall: null };
+
+function playBoom(dist) {
+  try {
+    var ac = audio();
+    if (!ac || !noiseBuf) return;
+    var srcB = ac.createBufferSource();
+    srcB.buffer = noiseBuf(ac, 1.1, 2.2);
+    var lp = ac.createBiquadFilter(); lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(320, ac.currentTime);
+    lp.frequency.exponentialRampToValueAtTime(60, ac.currentTime + 1.0);
+    var g = ac.createGain();
+    var v = clamp(1 - dist / 160, 0.05, 1) * 0.6;
+    g.gain.setValueAtTime(v, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 1.1);
+    srcB.connect(lp); lp.connect(g); g.connect(ac.destination);
+    srcB.start();
+  } catch (err) {}
+}
+
+var redSmokeTex = (function () {
+  var c = document.createElement('canvas'); c.width = 128; c.height = 128;
+  var x = c.getContext('2d');
+  var g = x.createRadialGradient(64, 64, 4, 64, 64, 62);
+  g.addColorStop(0, 'rgba(224,64,40,0.85)');
+  g.addColorStop(0.5, 'rgba(200,50,32,0.4)');
+  g.addColorStop(1, 'rgba(180,40,28,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+})();
+
+function spawnAirdrop() {
+  airdrop.x = clamp(zone.cx + (Math.random() * 2 - 1) * zone.r * 0.55, -HALF + 20, HALF - 20);
+  airdrop.z = clamp(zone.cz + (Math.random() * 2 - 1) * zone.r * 0.55, -HALF + 20, HALF - 20);
+  var ang = Math.random() * Math.PI * 2;
+  airdrop.dx = Math.sin(ang); airdrop.dz = Math.cos(ang);
+  if (!airdrop.crate) {
+    var crate = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.8, 1.8), new THREE.MeshStandardMaterial({ color: 0x4a5f7a, roughness: 0.6, metalness: 0.35 }));
+    crate.castShadow = true;
+    scene.add(crate); airdrop.crate = crate;
+    var chute = new THREE.Mesh(new THREE.SphereGeometry(2.6, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xd8d2c4, side: THREE.DoubleSide }));
+    chute.scale.y = 0.6;
+    scene.add(chute); airdrop.chute = chute;
+    for (var s = 0; s < 4; s++) {
+      var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: redSmokeTex, transparent: true, opacity: 0, depthWrite: false }));
+      scene.add(sp); airdrop.smoke.push(sp);
+    }
+  }
+  airdrop.state = 'falling'; airdrop.y = 150; airdrop.opened = false;
+  airdrop.crate.visible = true; airdrop.chute.visible = true;
+  airdrop.planeT = 0;
+  for (var s2 = 0; s2 < airdrop.smoke.length; s2++) airdrop.smoke[s2].visible = false;
+  addFeed('🎁 এয়ার ড্রপ আসছে — লাল ধোঁয়া দেখুন!');
+}
+
+function updateAirdrop(dt) {
+  if (NET.mp) return;
+  var now = performance.now() / 1000;
+  if (airdrop.state === 'none') {
+    airdrop.timer -= dt;
+    if (airdrop.timer <= 0 && zone.phase >= 1) spawnAirdrop();
+    return;
+  }
+  if (airdrop.state === 'falling') {
+    airdrop.planeT += dt * 60;
+    if (drop.planeMesh) {
+      if (airdrop.planeT < 700) {
+        drop.planeMesh.visible = true;
+        drop.planeMesh.position.set(airdrop.x - airdrop.dx * (350 - airdrop.planeT), 160, airdrop.z - airdrop.dz * (350 - airdrop.planeT));
+        drop.planeMesh.rotation.y = Math.atan2(airdrop.dx, airdrop.dz);
+      } else drop.planeMesh.visible = false;
+    }
+    airdrop.y -= 7 * dt;
+    airdrop.crate.position.set(airdrop.x, airdrop.y, airdrop.z);
+    airdrop.chute.position.set(airdrop.x, airdrop.y + 2.4, airdrop.z);
+    if (airdrop.y <= 0.9) {
+      airdrop.y = 0.9; airdrop.state = 'landed';
+      airdrop.chute.visible = false;
+      airdrop.crate.position.set(airdrop.x, 0.9, airdrop.z);
+      for (var s = 0; s < airdrop.smoke.length; s++) airdrop.smoke[s].visible = true;
+      playBoom(dist2d(player.x, player.z, airdrop.x, airdrop.z));
+      addFeed('🎁 এয়ার ড্রপ নেমেছে!');
+    }
+  } else if (airdrop.state === 'landed') {
+    for (var s2 = 0; s2 < airdrop.smoke.length; s2++) {
+      var sp2 = airdrop.smoke[s2];
+      var ph = (now * 0.5 + s2 / 4) % 1;
+      sp2.position.set(airdrop.x + Math.sin(s2 * 2.1) * 0.8, 1.2 + ph * 7, airdrop.z + Math.cos(s2 * 1.7) * 0.8);
+      var sc = 2.5 + ph * 4;
+      sp2.scale.set(sc, sc, 1);
+      sp2.material.opacity = 0.5 * (1 - ph);
+    }
+    for (var bi = 0; bi < bots.length; bi++) {
+      var b = bots[bi];
+      if (b.alive && b.y <= 0.01 && dist2d(b.x, b.z, airdrop.x, airdrop.z) < 170) {
+        b.wanderX = airdrop.x + rand(-3, 3); b.wanderZ = airdrop.z + rand(-3, 3);
+      }
+    }
+  }
+}
+
+function tryOpenAirdrop() {
+  if (NET.mp || airdrop.state !== 'landed' || airdrop.opened) return false;
+  if (dist2d(player.x, player.z, airdrop.x, airdrop.z) > 2.8) return false;
+  airdrop.opened = true;
+  var empty = -1;
+  for (var s = 0; s < 2; s++) if (!player.weapons[s]) { empty = s; break; }
+  if (empty >= 0) {
+    player.weapons[empty] = 'sniper';
+    player.mags.sniper = WEAPONS.sniper.mag;
+    if (!player.weapons[player.slot]) player.slot = empty;
+  } else {
+    player.weapons[player.slot] = 'sniper';
+    player.mags.sniper = WEAPONS.sniper.mag;
+  }
+  player.ammo.heavy = Math.min(AMMO_CAP.heavy, player.ammo.heavy + 25);
+  player.armor = 100;
+  player.meds = Math.min(5, player.meds + 2);
+  airdrop.crate.visible = false;
+  for (var s3 = 0; s3 < airdrop.smoke.length; s3++) airdrop.smoke[s3].visible = false;
+  airdrop.state = 'none'; airdrop.timer = 55;
+  playPickup(); updateHud();
+  addFeed('🎁 স্নাইপার + লেভেল-৩ আর্মার পেয়েছেন!');
+  return true;
+}
+
+function updateRedzone(dt) {
+  if (NET.mp) return;
+  var now = performance.now() / 1000;
+  if (!redzone.active) {
+    redzone.next -= dt;
+    if (redzone.next <= 0 && zone.phase >= 1) {
+      var cands = [];
+      if (player.alive && player.y <= 0.01) cands.push(player);
+      for (var i = 0; i < bots.length; i++) if (bots[i].alive && bots[i].y <= 0.01) cands.push(bots[i]);
+      var tgt = cands.length ? cands[Math.floor(Math.random() * cands.length)] : null;
+      var bx = tgt ? tgt.x : zone.cx, bz = tgt ? tgt.z : zone.cz;
+      redzone.x = clamp(bx + (Math.random() * 2 - 1) * 60, -HALF + 10, HALF - 10);
+      redzone.z = clamp(bz + (Math.random() * 2 - 1) * 60, -HALF + 10, HALF - 10);
+      redzone.r = 42; redzone.timer = 18; redzone.blastCd = 0.5;
+      redzone.active = true;
+      if (!redzone.wall) {
+        redzone.wall = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 80, 48, 1, true), new THREE.MeshBasicMaterial({ color: 0xd04838, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
+        redzone.wall.position.y = 39;
+        scene.add(redzone.wall);
+      }
+      redzone.wall.visible = true;
+      redzone.wall.scale.set(redzone.r, 1, redzone.r);
+      redzone.wall.position.x = redzone.x; redzone.wall.position.z = redzone.z;
+      playSiren();
+      addFeed('🧨 রেড জোন! বোমা পড়ছে — সরে যান!');
+    }
+    return;
+  }
+  redzone.timer -= dt;
+  redzone.blastCd -= dt;
+  redzone.wall.material.opacity = 0.13 + Math.sin(now * 3) * 0.05;
+  if (redzone.blastCd <= 0) {
+    redzone.blastCd = 0.65;
+    var ang2 = Math.random() * Math.PI * 2;
+    var rr = Math.random() * redzone.r * 0.85;
+    var ex = redzone.x + Math.sin(ang2) * rr, ez = redzone.z + Math.cos(ang2) * rr;
+    var m = new THREE.Mesh(flashGeo, new THREE.MeshBasicMaterial({ color: 0xffb050, transparent: true, opacity: 0.9 }));
+    m.scale.set(9, 9, 9); m.position.set(ex, 1.5, ez);
+    scene.add(m);
+    effects.push({ mesh: m, life: 0.6, fadeAfter: 0.1 });
+    var d = dist2d(player.x, player.z, ex, ez);
+    playBoom(d);
+    if (player.alive && player.y <= 0.01 && d < 7) {
+      applyDamage(player, 42 * (1 - d / 7) + 8, null);
+    }
+    for (var bi2 = 0; bi2 < bots.length; bi2++) {
+      var b2 = bots[bi2];
+      if (!b2.alive || b2.y > 0.01) continue;
+      var bd = dist2d(b2.x, b2.z, ex, ez);
+      if (bd < 7) applyDamage(b2, 42 * (1 - bd / 7) + 8, null);
+    }
+  }
+  if (redzone.timer <= 0) {
+    redzone.active = false;
+    redzone.next = rand(40, 70);
+    redzone.wall.visible = false;
+  }
+}
+
 /* ---------- effects: blood, pools, muzzle flash ---------- */
 var effects = [];
 var bloodDrops = [];
@@ -2085,9 +2273,10 @@ function fireWeapon(ent, weaponKey) {
   var shots = w.pellets || 1;
   for (var i = 0; i < shots; i++) {
     var dir = dir0.clone();
-    dir.x += rand(-w.spread, w.spread);
-    dir.y += rand(-w.spread, w.spread) * 0.4;
-    dir.z += rand(-w.spread, w.spread);
+    var sprMul = ent.isPlayer ? ((player.ads || touchState.ads) ? 0.45 : ((player.crouch || touchState.crouch) ? 0.8 : 1)) : 1;
+    dir.x += rand(-w.spread, w.spread) * sprMul;
+    dir.y += rand(-w.spread, w.spread) * 0.4 * sprMul;
+    dir.z += rand(-w.spread, w.spread) * sprMul;
     dir.normalize();
     hitscan(ent, dir, w, targets, ent.isPlayer ? 0.75 : 0.8);
   }
@@ -2120,6 +2309,7 @@ var keys = {};
 addEventListener('keydown', function (e) {
   keys[e.code] = true;
   if (matchState !== 'running' || !player.alive) return;
+  if (e.code === 'KeyC' && !e.repeat && player.y <= 0.01) player.crouch = !player.crouch;
   var w = player.weapons[player.slot];
   if (e.code === 'KeyR' && w) startReload(player, w);
   if (e.code === 'Digit1') switchSlot(0);
@@ -2132,8 +2322,10 @@ addEventListener('keyup', function (e) { keys[e.code] = false; });
 var mouseDown = false;
 canvas.addEventListener('mousedown', function (e) {
   if (!IS_TOUCH && e.button === 0) { mouseDown = true; audio(); }
+  if (!IS_TOUCH && e.button === 2) player.ads = true;
 });
-addEventListener('mouseup', function () { mouseDown = false; });
+addEventListener('mouseup', function () { mouseDown = false; player.ads = false; });
+addEventListener('contextmenu', function (e) { e.preventDefault(); });
 addEventListener('mousemove', function (e) {
   if (!IS_TOUCH && document.pointerLockElement === canvas) {
     player.yaw -= e.movementX * 0.0023 * settings.sens;
@@ -2199,7 +2391,7 @@ function useMed() {
 }
 
 /* ---------- touch controls ---------- */
-var touchState = { moveX: 0, moveY: 0, firing: false };
+var touchState = { moveX: 0, moveY: 0, firing: false, ads: false, crouch: false };
 function setupJoystick(elId, knobId, cb) {
   var el = document.getElementById(elId), knob = document.getElementById(knobId);
   var activeId = null, cx = 0, cy = 0;
@@ -2247,6 +2439,8 @@ document.getElementById('btnFire').addEventListener('touchstart', function (e) {
 document.getElementById('btnFire').addEventListener('touchend', function () { touchState.firing = false; });
 document.getElementById('btnAct').addEventListener('touchstart', function (e) { e.preventDefault(); interactAction(); }, { passive: false });
 document.getElementById('btnHeal').addEventListener('touchstart', function (e) { e.preventDefault(); useMed(); }, { passive: false });
+document.getElementById('btnAds').addEventListener('touchstart', function (e) { e.preventDefault(); touchState.ads = !touchState.ads; document.getElementById('btnAds').style.background = touchState.ads ? 'rgba(255,180,60,.75)' : 'rgba(120,120,140,.5)'; }, { passive: false });
+document.getElementById('btnCrouch').addEventListener('touchstart', function (e) { e.preventDefault(); touchState.crouch = !touchState.crouch; document.getElementById('btnCrouch').style.background = touchState.crouch ? 'rgba(255,180,60,.75)' : 'rgba(120,120,140,.5)'; }, { passive: false });
 
 /* ---------- bot AI ---------- */
 var perfNow = 0;
@@ -2408,6 +2602,16 @@ function drawMinimap() {
     mmx.stroke();
     mmx.setLineDash([]);
   }
+  if (redzone.active) {
+    mmx.strokeStyle = '#ff4030'; mmx.lineWidth = 1.5;
+    mmx.beginPath();
+    mmx.arc(S / 2 + redzone.x * k, S / 2 + redzone.z * k, redzone.r * k, 0, Math.PI * 2);
+    mmx.stroke();
+  }
+  if (airdrop.state === 'landed' && !airdrop.opened) {
+    mmx.fillStyle = '#ff5a3c';
+    mmx.fillRect(S / 2 + airdrop.x * k - 3, S / 2 + airdrop.z * k - 3, 6, 6);
+  }
   mmx.fillStyle = '#ffd76a';
   for (var l = 0; l < loot.length; l++) {
     if (!loot[l].taken) mmx.fillRect(S / 2 + loot[l].x * k - 1, S / 2 + loot[l].z * k - 1, 2, 2);
@@ -2422,7 +2626,10 @@ function drawMinimap() {
 
 /* ---------- camera ---------- */
 function updateCamera() {
-  var eyeY = 1.62, back = 4.2;
+  var pCr2 = player.crouch || touchState.crouch, pAds2 = player.ads || touchState.ads;
+  var eyeY = pCr2 ? 1.15 : 1.62, back = pAds2 ? 3.2 : 4.2;
+  var targetFov = pAds2 ? 52 : 70;
+  if (Math.abs(camera.fov - targetFov) > 0.2) { camera.fov += (targetFov - camera.fov) * 0.18; camera.updateProjectionMatrix(); }
   var cx = player.x - Math.sin(player.yaw) * Math.cos(player.pitch) * back;
   var cy = player.y + eyeY - Math.sin(player.pitch) * back + 1.0;
   var cz = player.z - Math.cos(player.yaw) * Math.cos(player.pitch) * back;
@@ -2645,6 +2852,14 @@ function startMatch(opts) {
     Math.random = realRandom;
   } else populateLoot();
 
+  airdrop.state = 'none'; airdrop.timer = 30; airdrop.opened = false;
+  if (airdrop.crate) {
+    airdrop.crate.visible = false; airdrop.chute.visible = false;
+    for (var as = 0; as < airdrop.smoke.length; as++) airdrop.smoke[as].visible = false;
+  }
+  redzone.active = false; redzone.next = 40;
+  if (redzone.wall) redzone.wall.visible = false;
+  player.ads = false; player.crouch = false;
   var ra = (mp && NET.rng ? NET.rng : Math.random)() * Math.PI * 2;
   drop.dx = Math.sin(ra); drop.dz = Math.cos(ra);
   var dropOff = ((mp && NET.rng ? NET.rng : Math.random)() * 240 - 120);
@@ -2735,12 +2950,15 @@ function loop(t) {
     var len = Math.hypot(mx, mz);
     if (len > 1) { mx /= len; mz /= len; }
     var sprint = (keys.ShiftLeft || keys.ShiftRight) ? 1.45 : 1;
+    var pCr = player.crouch || touchState.crouch, pAds = player.ads || touchState.ads;
+    var spdMul = (pCr ? 0.55 : sprint) * (pAds ? 0.72 : 1);
     var sinY = Math.sin(player.yaw), cosY = Math.cos(player.yaw);
     var prevPx = player.x, prevPz = player.z;
-    player.x += (sinY * mz + cosY * mx) * player.speed * sprint * dt;
-    player.z += (cosY * mz - sinY * mx) * player.speed * sprint * dt;
+    player.x += (sinY * mz + cosY * mx) * player.speed * spdMul * dt;
+    player.z += (cosY * mz - sinY * mx) * player.speed * spdMul * dt;
     resolveCollision(player);
     player.mesh.position.set(player.x, player.y, player.z);
+    player.mesh.scale.y = pCr ? 0.72 : 1;
     player.mesh.rotation.y = player.yaw;
     animateCharacter(player.mesh, Math.hypot(player.x - prevPx, player.z - prevPz) > 0.01, perfNow, sprint > 1 ? 13 : 9);
     stepAcc += Math.hypot(player.x - prevPx, player.z - prevPz) * (sprint > 1 ? 1.3 : 1);
@@ -2783,6 +3001,12 @@ function loop(t) {
     } else if (player.inVehicle) {
       hintEl.style.display = 'block';
       hintEl.textContent = '[E] গাড়ি থেকে নামুন';
+    } else if (redzone.active && dist2d(player.x, player.z, redzone.x, redzone.z) < redzone.r) {
+      hintEl.style.display = 'block';
+      hintEl.textContent = '🧨 রেড জোন — দ্রুত সরে যান!';
+    } else if (airdrop.state === 'landed' && !airdrop.opened && dist2d(player.x, player.z, airdrop.x, airdrop.z) < 2.8) {
+      hintEl.style.display = 'block';
+      hintEl.textContent = '[E] এয়ার ড্রপ খুলুন';
     } else if (nearVeh) {
       hintEl.style.display = 'block';
       hintEl.textContent = '[E] গাড়িতে ওঠুন';
@@ -2802,7 +3026,13 @@ function loop(t) {
       b.mesh.rotation.y = b.yaw;
       continue;
     }
-    botThink(b, dt);
+    if (redzone.active && dist2d(b.x, b.z, redzone.x, redzone.z) < redzone.r + 4) {
+      var fa = Math.atan2(b.x - redzone.x, b.z - redzone.z);
+      b.x += Math.sin(fa) * 5.2 * dt;
+      b.z += Math.cos(fa) * 5.2 * dt;
+      b.yaw = fa;
+      resolveCollision(b);
+    } else botThink(b, dt);
     b.mesh.position.set(b.x, 0, b.z);
     b.mesh.rotation.y = b.yaw;
     animateCharacter(b.mesh, Math.hypot(b.x - prevBx, b.z - prevBz) > 0.01, perfNow + b.x * 0.7, 9);
@@ -2815,6 +3045,8 @@ function loop(t) {
   if (NET.mp) netTick(dt);
 
   updateZone(dt);
+  updateAirdrop(dt);
+  updateRedzone(dt);
 
   for (var cc2 = 0; cc2 < clouds.length; cc2++) {
     clouds[cc2].position.x += dt * 2;
