@@ -91,6 +91,9 @@ function applySettings() {
   sun.castShadow = sh;
   renderer.shadowMap.needsUpdate = true;
   renderer.setSize(innerWidth, innerHeight);
+  if (settings.quality !== 'high' || IS_TOUCH) composer = null;
+  else initPost();
+  if (composer) composer.setSize(innerWidth, innerHeight);
 }
 loadSettings();
 
@@ -310,6 +313,34 @@ var roadTex = makeCanvasTex(512, function (ctx, s) {
 }, 1, 6);
 var roadNormal = makeNormalMap(roadTex, 2.8);
 
+/* ---------- real photoscanned textures (Poly Haven CC0) ----------
+   Replaces the canvas-drawn texture images in place so every material
+   that already references the procedural texture automatically shows
+   the real scan. Falls back silently to the procedural texture if the
+   JPGs cannot be loaded (offline / old cache). */
+var texLoader = new THREE.TextureLoader();
+function swapRealTex(canvasTex, file, isNormal, strengthScale) {
+  texLoader.load('assets/tex/' + file, function (t) {
+    canvasTex.image = t.image;
+    if (isNormal) {
+      canvasTex.encoding = THREE.LinearEncoding;
+    } else {
+      canvasTex.encoding = THREE.sRGBEncoding;
+    }
+    canvasTex.needsUpdate = true;
+  }, undefined, function () {});
+}
+swapRealTex(grassTex, 'grass_ground_r_diff.jpg', false);
+swapRealTex(grassNormal, 'grass_ground_r_nor.jpg', true);
+swapRealTex(wallTex, 'plaster_white_diff.jpg', false);
+swapRealTex(wallNormal, 'plaster_white_nor.jpg', true);
+swapRealTex(brickTex, 'brick_wall_bengal_diff.jpg', false);
+swapRealTex(brickNormal, 'brick_wall_bengal_nor.jpg', true);
+swapRealTex(roofTex, 'roof_clay_diff.jpg', false);
+swapRealTex(roofNormal, 'roof_clay_nor.jpg', true);
+swapRealTex(roadTex, 'asphalt_road_diff.jpg', false);
+swapRealTex(roadNormal, 'asphalt_road_nor.jpg', true);
+
 /* ---------- sky, sun glow, clouds ---------- */
 var skyCanvas = document.createElement('canvas');
 skyCanvas.width = 128; skyCanvas.height = 512;
@@ -361,6 +392,48 @@ for (var cl = 0; cl < 14; cl++) {
   cloud.position.set(rand(-500, 500), rand(70, 130), rand(-500, 500));
   scene.add(cloud);
   clouds.push(cloud);
+}
+
+/* ---------- real HDRI sky + image-based lighting (Poly Haven CC0) ---------- */
+try {
+  if (THREE.RGBELoader) {
+    new THREE.RGBELoader().load('assets/sky.hdr', function (hdrTex) {
+      try {
+        hdrTex.mapping = THREE.EquirectangularReflectionMapping;
+        scene.background = hdrTex;
+        scene.environment = hdrTex;
+        sky.visible = false;
+        for (var hc = 0; hc < clouds.length; hc++) clouds[hc].visible = false;
+        sunGlow.visible = false;
+        hemi.intensity = 0.48;
+        fillLight.intensity = 0.1;
+        sun.intensity = 1.6;
+        scene.fog.color.set(0xc4d2dd);
+        renderer.toneMappingExposure = 1.05;
+      } catch (eHdri) {}
+    }, undefined, function () {});
+  }
+} catch (eRgb) {}
+
+/* ---------- SSAO post-processing (desktop, high quality only) ---------- */
+var composer = null;
+function initPost() {
+  if (composer) return;
+  if (settings.quality !== 'high' || IS_TOUCH) return;
+  if (!THREE.EffectComposer || !THREE.SSAOPass || !THREE.SimplexNoise || !THREE.RenderPass) return;
+  try {
+    composer = new THREE.EffectComposer(renderer);
+    composer.addPass(new THREE.RenderPass(scene, camera));
+    var ssao = new THREE.SSAOPass(scene, camera, innerWidth, innerHeight);
+    ssao.kernelRadius = 0.7;
+    ssao.minDistance = 0.001;
+    ssao.maxDistance = 0.12;
+    composer.addPass(ssao);
+  } catch (ePost) { composer = null; }
+}
+function renderScene() {
+  if (composer) composer.render();
+  else renderer.render(scene, camera);
 }
 
 /* ---------- distant hills (horizon depth) ---------- */
@@ -540,8 +613,7 @@ function addBuilding(cx, cz) {
 }
 function addShed(cx, cz) {
   var w = rand(4, 6), d = rand(4, 6), h = rand(2.2, 2.8);
-  var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d),
-    new THREE.MeshStandardMaterial({ color: Math.random() < 0.5 ? 0xd8d2c4 : 0xb0a288, map: wallTex, normalMap: wallNormal, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.9 }));
+  var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), shedRealMat);
   m.position.set(cx, h / 2, cz);
   m.castShadow = m.receiveShadow = true;
   scene.add(m);
@@ -604,6 +676,41 @@ var leafTex = makeCanvasTex(256, function (ctx, s) {
     ctx.fill();
   }
 }, 1, 1);
+swapRealTex(barkTex, 'bark_diff.jpg', false);
+var barkNorTex = null;
+texLoader.load('assets/tex/bark_nor.jpg', function (t) {
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1, 2);
+  barkNorTex = t;
+  barkMat.normalMap = t;
+  barkMat.normalScale = new THREE.Vector2(0.9, 0.9);
+  barkMat.needsUpdate = true;
+}, undefined, function () {});
+var crateRealMats = [0x8a6a42, 0x7a5c38, 0x9a7a4e].map(function (cc) {
+  var m = new THREE.MeshStandardMaterial({ color: cc, roughness: 0.85 });
+  texLoader.load('assets/tex/wood_crate_diff.jpg', function (t) {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    m.map = t;
+    m.color.set(0xffffff);
+    m.needsUpdate = true;
+  }, undefined, function () {});
+  return m;
+});
+var shedRealMat = new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.62, metalness: 0.22 });
+texLoader.load('assets/tex/metal_shed_diff.jpg', function (t) {
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(2, 1);
+  shedRealMat.map = t;
+  shedRealMat.color.set(0xffffff);
+  shedRealMat.needsUpdate = true;
+}, undefined, function () {});
+texLoader.load('assets/tex/metal_shed_nor.jpg', function (t) {
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(2, 1);
+  shedRealMat.normalMap = t;
+  shedRealMat.normalScale = new THREE.Vector2(0.7, 0.7);
+  shedRealMat.needsUpdate = true;
+}, undefined, function () {});
 var barkMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: barkTex, roughness: 0.95 });
 var pineLeafMat = new THREE.MeshStandardMaterial({ color: 0x39592a, map: leafTex, roughness: 1 });
 var broadLeafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: leafTex, roughness: 1 });
@@ -864,7 +971,7 @@ for (var cr = 0; cr < 34; cr++) {
   var crx = ct.x + rand(-28, 28), crz = ct.z + rand(-28, 28);
   var cs = rand(0.7, 1.2);
   var crate = new THREE.Mesh(new THREE.BoxGeometry(cs, cs, cs),
-    new THREE.MeshStandardMaterial({ color: crateColors[randi(0, crateColors.length - 1)], roughness: 0.85 }));
+    crateRealMats[randi(0, crateRealMats.length - 1)]);
   crate.position.set(crx, cs / 2, crz);
   crate.rotation.y = rand(0, Math.PI);
   crate.castShadow = crate.receiveShadow = true;
@@ -3019,7 +3126,7 @@ function loop(t) {
   var dt = Math.min(0.05, (t - lastT) / 1000);
   lastT = t;
   perfNow = t / 1000;
-  if (matchState !== 'running') { renderer.render(scene, camera); return; }
+  if (matchState !== 'running') { renderScene(); return; }
 
   if (player.alive) {
     if (drop.active && player.y > 0.01) {
@@ -3226,7 +3333,7 @@ function loop(t) {
   }
 
   updateCamera();
-  renderer.render(scene, camera);
+  renderScene();
 }
 requestAnimationFrame(loop);
 
@@ -3234,6 +3341,7 @@ addEventListener('resize', function () {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
+  if (composer) composer.setSize(innerWidth, innerHeight);
 });
 
 /* ---------- menus: settings, profile, multiplayer ---------- */
