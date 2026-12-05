@@ -1,0 +1,16 @@
+{
+  "name": "Zone Royale — 3D Battle Royale",
+  "short_name": "Zone Royale",
+  "description": "30 জন খেলোয়াড়ের 3D ব্যাটল রয়্যাল — লুট করুন, জোন থেকে বাঁচুন, শেষ টিকে থাকুন।",
+  "lang": "bn",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b0e13",
+  "theme_color": "#141c26",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
