@@ -498,36 +498,63 @@ var leafTex = makeCanvasTex(128, function (ctx, s) {
 var barkMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: barkTex, roughness: 0.95 });
 var pineLeafMat = new THREE.MeshStandardMaterial({ color: 0x39592a, map: leafTex, roughness: 1 });
 var broadLeafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: leafTex, roughness: 1 });
+var pineLeafMat2 = new THREE.MeshStandardMaterial({ color: 0x2e4d23, map: leafTex, roughness: 1 });
+var broadLeafMat2 = new THREE.MeshStandardMaterial({ color: 0xdfe8cf, map: leafTex, roughness: 1 });
+
+function lumpyLeafGeo(seed) {
+  var geo = new THREE.SphereGeometry(1, 9, 8);
+  var pos = geo.attributes.position;
+  for (var vi = 0; vi < pos.count; vi++) {
+    var vx = pos.getX(vi), vy = pos.getY(vi), vz = pos.getZ(vi);
+    var n = 1 + 0.18 * Math.sin(vx * 3.1 + seed) * Math.cos(vz * 2.7 - seed) + 0.12 * Math.sin(vy * 4.3 + seed);
+    pos.setXYZ(vi, vx * n, vy * n, vz * n);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+var leafGeoPool = [lumpyLeafGeo(1.3), lumpyLeafGeo(4.1), lumpyLeafGeo(7.7), lumpyLeafGeo(10.9)];
 
 function addTree(x, z) {
-  var th = rand(2.8, 3.6);
-  var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.46, th, 8), barkMat);
+  var th = rand(3.0, 4.2);
+  var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.42, th, 8), barkMat);
   trunk.position.set(x, th / 2, z);
+  trunk.rotation.z = rand(-0.05, 0.05);
+  trunk.rotation.x = rand(-0.05, 0.05);
   trunk.castShadow = true;
   scene.add(trunk);
+  var flare = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.72, 0.7, 8), barkMat);
+  flare.position.set(x, 0.3, z);
+  flare.castShadow = true;
+  scene.add(flare);
   if (Math.random() < 0.45) {
-    var tiers = [[1.7, 2.2, th + 1.0], [1.25, 1.8, th + 2.3], [0.75, 1.4, th + 3.4]];
-    for (var pt = 0; pt < 3; pt++) {
-      var cone = new THREE.Mesh(new THREE.ConeGeometry(tiers[pt][0], tiers[pt][1], 9), pineLeafMat);
-      cone.position.set(x, tiers[pt][2], z);
+    var pm = Math.random() < 0.5 ? pineLeafMat : pineLeafMat2;
+    for (var pt = 0; pt < 4; pt++) {
+      var f = 1 - pt / 4;
+      var cone = new THREE.Mesh(new THREE.ConeGeometry(1.9 * f + 0.35, 2.1 * f + 0.7, 9), pm);
+      cone.position.set(x, th + 0.6 + pt * th * 0.42, z);
       cone.rotation.y = rand(0, Math.PI);
+      cone.rotation.z = rand(-0.04, 0.04);
       cone.castShadow = true;
       scene.add(cone);
     }
   } else {
     var bY = th + rand(0.4, 0.8);
-    for (var br = 0; br < 3; br++) {
-      var branch = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.1, 1.3, 5), barkMat);
-      branch.position.set(x + Math.cos(br * 2.1) * 0.55, bY - 0.35 + br * 0.2, z + Math.sin(br * 2.1) * 0.55);
-      branch.rotation.z = Math.cos(br * 2.1) * 0.9;
-      branch.rotation.x = -Math.sin(br * 2.1) * 0.9;
+    var bm = Math.random() < 0.5 ? broadLeafMat : broadLeafMat2;
+    for (var br = 0; br < 4; br++) {
+      var ba = br * 1.57 + rand(-0.3, 0.3);
+      var branch = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.1, 1.4, 5), barkMat);
+      branch.position.set(x + Math.cos(ba) * 0.6, bY - 0.4 + br * 0.22, z + Math.sin(ba) * 0.6);
+      branch.rotation.z = Math.cos(ba) * 0.9;
+      branch.rotation.x = -Math.sin(ba) * 0.9;
       branch.castShadow = true;
       scene.add(branch);
     }
-    for (var cn = 0; cn < 5; cn++) {
-      var crown = new THREE.Mesh(new THREE.SphereGeometry(rand(1.1, 1.9), 8, 7), broadLeafMat);
-      crown.position.set(x + rand(-1.0, 1.0), bY + rand(-0.2, 1.2), z + rand(-1.0, 1.0));
-      crown.scale.y = rand(0.75, 0.95);
+    for (var cn = 0; cn < 6; cn++) {
+      var cr = rand(1.0, 1.8);
+      var crown = new THREE.Mesh(leafGeoPool[randi(0, leafGeoPool.length - 1)], bm);
+      crown.position.set(x + rand(-1.1, 1.1), bY + rand(-0.2, 1.3), z + rand(-1.1, 1.1));
+      crown.scale.set(cr, cr * rand(0.75, 0.95), cr);
+      crown.rotation.y = rand(0, Math.PI * 2);
       crown.castShadow = true;
       scene.add(crown);
     }
@@ -903,6 +930,7 @@ function driveVehicle(v, dt) {
 }
 function interactAction() {
   if (matchState !== 'running' || !player.alive) return;
+  if (player.y > 0.5) return;
   if (player.inVehicle) { exitVehicle(); return; }
   if (!NET.mp) {
     var v = nearVehicle(3.2);
@@ -1360,10 +1388,12 @@ var player = {
   ammo: { light: 60, heavy: 0, shell: 0 },
   mags: {},
   kills: 0, fireCd: 0, reloading: 0, healCd: 0, lastFireHeld: false, inVehicle: null,
-  meds: 0, speed: 6.4,
+  meds: 0, speed: 6.4, y: 0, chute: false,
   mesh: makeCharacterMesh(0x4a5d3a)
 };
 scene.add(player.mesh);
+player.chuteMesh = makeChute();
+player.mesh.add(player.chuteMesh);
 
 var bots = [];
 var BOT_NAMES = ['রাহুল', 'সাদিয়া', 'অর্ণব', 'মিতালি', 'কাব্য', 'নীলা', 'রোহন', 'তানিয়া', 'ইমরান', 'ঝিলম',
@@ -1379,10 +1409,12 @@ function makeBot(i) {
     weapon: ['pistol', 'smg', 'rifle', 'shotgun'][randi(0, 3)],
     skill: rand(0.45, 1),
     mag: 0, fireCd: 0, reloadT: 0, kills: 0,
-    state: 'loot', wanderX: 0, wanderZ: 0, thinkCd: 0,
+    state: 'loot', wanderX: 0, wanderZ: 0, thinkCd: 0, y: 0, chute: false,
     mesh: makeCharacterMesh(SHIRT_TONES[randi(0, SHIRT_TONES.length - 1)])
   };
   b.mag = WEAPONS[b.weapon].mag;
+  b.chuteMesh = makeChute();
+  b.mesh.add(b.chuteMesh);
   scene.add(b.mesh);
   return b;
 }
@@ -1495,6 +1527,7 @@ function zoneCircle() {
 }
 
 function updateZone(dt) {
+  if (drop.active) return;
   if (zone.phase >= PHASES.length) return;
   zone.timer -= dt;
   var p = PHASES[zone.phase];
@@ -1516,6 +1549,142 @@ function updateZone(dt) {
   zoneWall.position.x = zone.cx; zoneWall.position.z = zone.cz;
   zoneWall.scale.set(zone.r, 1, zone.r);
 }
+
+/* ---------- plane & parachute drop ---------- */
+var drop = { active: false, stage: 'plane', px: 0, pz: 0, dx: 1, dz: 0, t: 0, speed: 48, planeMesh: null };
+
+function makePlaneMesh() {
+  var g = new THREE.Group();
+  var bodyMat = new THREE.MeshStandardMaterial({ color: 0xb8c4cc, roughness: 0.45, metalness: 0.6 });
+  var fus = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.4, 14, 10), bodyMat);
+  fus.rotation.x = Math.PI / 2;
+  g.add(fus);
+  var nose = new THREE.Mesh(new THREE.SphereGeometry(1.1, 10, 8), bodyMat);
+  nose.position.set(0, 0, 7);
+  nose.scale.set(1, 1, 0.7);
+  g.add(nose);
+  var wing = new THREE.Mesh(new THREE.BoxGeometry(22, 0.24, 3.4), bodyMat);
+  wing.position.y = 0.4;
+  g.add(wing);
+  var tail = new THREE.Mesh(new THREE.BoxGeometry(6, 0.2, 1.6), bodyMat);
+  tail.position.set(0, 0.6, -6.2);
+  g.add(tail);
+  var fin = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3, 2),
+    new THREE.MeshStandardMaterial({ color: 0xc05038, roughness: 0.6 }));
+  fin.position.set(0, 1.9, -6.4);
+  g.add(fin);
+  g.visible = false;
+  scene.add(g);
+  return g;
+}
+
+function makeChute() {
+  var g = new THREE.Group();
+  var canopy = new THREE.Mesh(
+    new THREE.SphereGeometry(2.2, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: 0xc8483c, roughness: 0.85, side: THREE.DoubleSide })
+  );
+  canopy.scale.y = 0.6;
+  canopy.position.y = 2.1;
+  g.add(canopy);
+  var lineMat = new THREE.LineBasicMaterial({ color: 0x222222 });
+  for (var i = 0; i < 4; i++) {
+    var a = i * Math.PI / 2 + Math.PI / 4;
+    var geo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(Math.cos(a) * 1.8, 2.1, Math.sin(a) * 1.8)
+    ]);
+    g.add(new THREE.Line(geo, lineMat));
+  }
+  g.visible = false;
+  return g;
+}
+
+function dropJump() {
+  if (drop.stage !== 'plane') return;
+  drop.stage = 'fall';
+  player.y = 118;
+  player.mesh.visible = true;
+}
+
+function openChute(p) {
+  p.chute = true;
+  if (p.chuteMesh) p.chuteMesh.visible = true;
+  if (p.isPlayer) playPickup();
+}
+
+function landPlayer() {
+  player.y = 0;
+  player.chute = false;
+  if (player.chuteMesh) player.chuteMesh.visible = false;
+  player.mesh.visible = true;
+  drop.active = false;
+  drop.planeMesh.visible = false;
+  playFootstep();
+  addFeed('🪂 ল্যান্ডিং সম্পন্ন! লুট সংগ্রহ করুন');
+}
+
+function updateBotDrop(b, dt) {
+  b.y -= (b.y > 55 ? 30 : 8.5) * dt;
+  var da = Math.atan2(b.dropX - b.x, b.dropZ - b.z);
+  b.x += Math.sin(da) * 6 * dt;
+  b.z += Math.cos(da) * 6 * dt;
+  b.yaw = da;
+  b.x = clamp(b.x, -HALF + 2, HALF - 2);
+  b.z = clamp(b.z, -HALF + 2, HALF - 2);
+  var ch = b.y < 70 && b.y > 0;
+  if (ch && !b.chute) openChute(b);
+  if (!ch && b.chuteMesh) b.chuteMesh.visible = false;
+  b.chute = ch;
+  if (b.y <= 0) {
+    b.y = 0; b.chute = false;
+    if (b.chuteMesh) b.chuteMesh.visible = false;
+  }
+}
+
+function updateDrop(dt) {
+  drop.t += drop.speed * dt;
+  drop.px += drop.dx * drop.speed * dt;
+  drop.pz += drop.dz * drop.speed * dt;
+  drop.planeMesh.position.set(drop.px, 120, drop.pz);
+  drop.planeMesh.rotation.y = Math.atan2(drop.dx, drop.dz);
+  if (drop.t > (HALF + 70) * 2 + 120) drop.planeMesh.visible = false;
+  for (var bj = 0; bj < bots.length; bj++) {
+    var bb = bots[bj];
+    if (bb.alive && !bb.jumped &&
+      (Math.hypot(drop.px - bb.dropX, drop.pz - bb.dropZ) < 16 || drop.t > HALF + 160)) {
+      bb.jumped = true;
+      bb.x = drop.px; bb.z = drop.pz; bb.y = 118;
+      bb.mesh.visible = true;
+    }
+  }
+  if (drop.stage === 'plane') {
+    player.x = drop.px; player.z = drop.pz; player.y = 120;
+    if (mouseDown || touchState.firing || keys.Space || drop.t > HALF + 160) dropJump();
+  } else {
+    player.y -= (player.chute ? 8.5 : 34) * dt;
+    if (!player.chute && player.y < 70) openChute(player);
+    var mx = 0, mz = 0;
+    if (keys.KeyW || keys.ArrowUp) mz += 1;
+    if (keys.KeyS || keys.ArrowDown) mz -= 1;
+    if (keys.KeyA || keys.ArrowLeft) mx -= 1;
+    if (keys.KeyD || keys.ArrowRight) mx += 1;
+    mx += touchState.moveX; mz += -touchState.moveY;
+    var len = Math.hypot(mx, mz);
+    if (len > 1) { mx /= len; mz /= len; }
+    var sp = player.chute ? 10 : 6;
+    var sinY = Math.sin(player.yaw), cosY = Math.cos(player.yaw);
+    player.x += (sinY * mz + cosY * mx) * sp * dt;
+    player.z += (cosY * mz - sinY * mx) * sp * dt;
+    player.x = clamp(player.x, -HALF + 2, HALF - 2);
+    player.z = clamp(player.z, -HALF + 2, HALF - 2);
+    player.mesh.position.set(player.x, player.y, player.z);
+    player.mesh.rotation.y = player.yaw;
+    if (player.y <= 0) landPlayer();
+  }
+}
+
+drop.planeMesh = makePlaneMesh();
 
 /* ---------- effects: blood, pools, muzzle flash ---------- */
 var effects = [];
@@ -1601,6 +1770,7 @@ function hitscan(shooter, dir, weapon, targets, perpLimit) {
   var best = null, bestT = maxRange;
   for (var i = 0; i < targets.length; i++) {
     var t = targets[i];
+    if (t.y && t.y > 2) continue;
     var tp = new THREE.Vector3(t.x, 1.1, t.z);
     var to = tp.clone().sub(origin);
     var proj = to.dot(dir);
@@ -1706,6 +1876,7 @@ function aimDirOf(ent) {
 function fireWeapon(ent, weaponKey) {
   var w = WEAPONS[weaponKey];
   if (ent.fireCd > 0 || ent.reloading > 0) return;
+  if (ent.isPlayer && player.y > 0.5) return;
   if (ent.isPlayer) {
     if ((player.mags[weaponKey] || 0) <= 0) { startReload(player, weaponKey); return; }
   } else if (ent.mag <= 0) { ent.reloadT = w.reload; return; }
@@ -2074,12 +2245,12 @@ function drawMinimap() {
 function updateCamera() {
   var eyeY = 1.62, back = 4.2;
   var cx = player.x - Math.sin(player.yaw) * Math.cos(player.pitch) * back;
-  var cy = eyeY - Math.sin(player.pitch) * back + 1.0;
+  var cy = player.y + eyeY - Math.sin(player.pitch) * back + 1.0;
   var cz = player.z - Math.cos(player.yaw) * Math.cos(player.pitch) * back;
   camera.position.set(cx, Math.max(0.6, cy), cz);
   camera.lookAt(new THREE.Vector3(
     player.x + Math.sin(player.yaw) * 8,
-    eyeY + Math.sin(player.pitch) * 8,
+    player.y + eyeY + Math.sin(player.pitch) * 8,
     player.z + Math.cos(player.yaw) * 8
   ));
 }
@@ -2138,9 +2309,12 @@ function makeRemote(p) {
     netId: p.id, isPlayer: false, name: p.name,
     x: p.x, z: p.z, tx: p.x, tz: p.z, yaw: p.yaw || 0,
     hp: 100, armor: 0, alive: true, weapon: 'pistol', mag: 0,
-    fireCd: 0, reloadT: 0, kills: 0, moving: false,
+    fireCd: 0, reloadT: 0, kills: 0, moving: false, y: p.y || 0, chute: false,
     mesh: makeCharacterMesh(SHIRT_TONES[randi(0, SHIRT_TONES.length - 1)])
   };
+  r.chuteMesh = makeChute();
+  r.mesh.add(r.chuteMesh);
+  r.mesh.visible = false;
   scene.add(r.mesh);
   return r;
 }
@@ -2152,6 +2326,10 @@ function netOnState(m) {
   var r = netRemoteById(m.id);
   if (!r) { r = makeRemote(m); remotes.push(r); updateAliveHud(); }
   r.tx = m.x; r.tz = m.z; r.yaw = m.yaw;
+  r.y = m.y || 0;
+  r.chute = !!m.ch;
+  if (r.chuteMesh) r.chuteMesh.visible = r.y > 0.01 && r.y < 75;
+  r.mesh.visible = r.alive;
   r.moving = !!m.mv;
   if (r.alive && m.hp <= 0) { r.alive = false; r.mesh.visible = false; spawnBloodPool(r.x, r.z); updateAliveHud(); }
   r.hp = m.hp;
@@ -2205,7 +2383,7 @@ function netTick(dt) {
     var k = clamp(dt * 10, 0, 1);
     r.x += (r.tx - r.x) * k;
     r.z += (r.tz - r.z) * k;
-    r.mesh.position.set(r.x, 0, r.z);
+    r.mesh.position.set(r.x, r.y || 0, r.z);
     r.mesh.rotation.y = r.yaw;
     animateCharacter(r.mesh, r.moving && r.alive, perfNow + i, 9);
   }
@@ -2216,6 +2394,8 @@ function netTick(dt) {
       x: Math.round(player.x * 10) / 10,
       z: Math.round(player.z * 10) / 10,
       yaw: Math.round(player.yaw * 100) / 100,
+      y: Math.round(player.y),
+      ch: player.chute ? 1 : 0,
       mv: Math.hypot(player.x - (player.lastNetX || player.x), player.z - (player.lastNetZ || player.z)) > 0.01,
       hp: Math.ceil(player.hp)
     });
@@ -2250,6 +2430,8 @@ function startMatch(opts) {
   player.ammo = { light: 60, heavy: 0, shell: 0 };
   player.mags = {}; player.kills = 0; player.reloading = 0; player.fireCd = 0;
   player.meds = 1;
+  player.y = 0; player.chute = false;
+  if (player.chuteMesh) player.chuteMesh.visible = false;
 
   for (var i = 0; i < bots.length; i++) scene.remove(bots[i].mesh);
   bots.length = 0;
@@ -2263,6 +2445,10 @@ function startMatch(opts) {
         b.x = rand(-HALF * 0.8, HALF * 0.8); b.z = rand(-HALF * 0.8, HALF * 0.8);
         tries++;
       } while (dist2d(b.x, b.z, player.x, player.z) < 60 && tries < 30);
+      b.dropX = b.x; b.dropZ = b.z;
+      b.jumped = false; b.y = 0; b.chute = false;
+      if (b.chuteMesh) b.chuteMesh.visible = false;
+      b.mesh.visible = false;
       bots.push(b);
     }
   } else if (opts.roster) {
@@ -2279,6 +2465,18 @@ function startMatch(opts) {
     populateLoot();
     Math.random = realRandom;
   } else populateLoot();
+
+  var ra = (mp && NET.rng ? NET.rng : Math.random)() * Math.PI * 2;
+  drop.dx = Math.sin(ra); drop.dz = Math.cos(ra);
+  var dropOff = ((mp && NET.rng ? NET.rng : Math.random)() * 240 - 120);
+  drop.px = -drop.dx * (HALF + 70) + Math.cos(ra) * dropOff;
+  drop.pz = -drop.dz * (HALF + 70) - Math.sin(ra) * dropOff;
+  drop.t = 0; drop.stage = 'plane'; drop.active = true;
+  drop.planeMesh.visible = true;
+  drop.planeMesh.position.set(drop.px, 120, drop.pz);
+  drop.planeMesh.rotation.y = Math.atan2(drop.dx, drop.dz);
+  player.x = drop.px; player.z = drop.pz; player.y = 120;
+  player.mesh.visible = false;
 
   player.inVehicle = null;
   for (var vv = 0; vv < vehicles.length; vv++) {
@@ -2300,6 +2498,7 @@ function startMatch(opts) {
   document.getElementById('touchUI').style.display = IS_TOUCH ? 'block' : 'none';
   matchState = 'running';
   updateHud(); updateAliveHud();
+  addFeed('🛩️ বিমান থেকে লাফ দিন!');
   addFeed('🪂 ম্যাচ শুরু! লুট সংগ্রহ করুন');
 }
 
@@ -2343,6 +2542,9 @@ function loop(t) {
   if (matchState !== 'running') { renderer.render(scene, camera); return; }
 
   if (player.alive) {
+    if (player.y > 0.01) {
+      updateDrop(dt);
+    } else {
     if (player.inVehicle) driveVehicle(player.inVehicle, dt);
     if (!player.inVehicle) {
     var mx = 0, mz = 0;
@@ -2359,7 +2561,7 @@ function loop(t) {
     player.x += (sinY * mz + cosY * mx) * player.speed * sprint * dt;
     player.z += (cosY * mz - sinY * mx) * player.speed * sprint * dt;
     resolveCollision(player);
-    player.mesh.position.set(player.x, 0, player.z);
+    player.mesh.position.set(player.x, player.y, player.z);
     player.mesh.rotation.y = player.yaw;
     animateCharacter(player.mesh, Math.hypot(player.x - prevPx, player.z - prevPz) > 0.01, perfNow, sprint > 1 ? 13 : 9);
     stepAcc += Math.hypot(player.x - prevPx, player.z - prevPz) * (sprint > 1 ? 1.3 : 1);
@@ -2381,10 +2583,11 @@ function loop(t) {
       player.lastFireHeld = held;
     }
     }
+    }
 
     player.healCd -= dt;
 
-    if (dist2d(player.x, player.z, zone.cx, zone.cz) > zone.r) {
+    if (player.y < 0.5 && dist2d(player.x, player.z, zone.cx, zone.cz) > zone.r) {
       player.hp -= zone.dps * dt;
       if (player.hp <= 0) killEntity(player, null);
     }
@@ -2395,7 +2598,10 @@ function loop(t) {
     }
     var nearVeh = player.inVehicle ? null : nearVehicle(3.2);
     var hintEl = document.getElementById('hint');
-    if (player.inVehicle) {
+    if (drop.active) {
+      hintEl.style.display = 'block';
+      hintEl.textContent = drop.stage === 'plane' ? '[🔥] লাফ দিতে ক্লিক / Space চাপুন' : 'জয়স্টিক দিয়ে নামার জায়গা বেছে নিন';
+    } else if (player.inVehicle) {
       hintEl.style.display = 'block';
       hintEl.textContent = '[E] গাড়ি থেকে নামুন';
     } else if (nearVeh) {
@@ -2411,11 +2617,17 @@ function loop(t) {
     var b = bots[bi];
     if (!b.alive) continue;
     var prevBx = b.x, prevBz = b.z;
+    if (b.y > 0.01) {
+      updateBotDrop(b, dt);
+      b.mesh.position.set(b.x, b.y, b.z);
+      b.mesh.rotation.y = b.yaw;
+      continue;
+    }
     botThink(b, dt);
     b.mesh.position.set(b.x, 0, b.z);
     b.mesh.rotation.y = b.yaw;
     animateCharacter(b.mesh, Math.hypot(b.x - prevBx, b.z - prevBz) > 0.01, perfNow + b.x * 0.7, 9);
-    if (dist2d(b.x, b.z, zone.cx, zone.cz) > zone.r) {
+    if (b.y < 0.5 && dist2d(b.x, b.z, zone.cx, zone.cz) > zone.r) {
       b.hp -= zone.dps * dt;
       if (b.hp <= 0) killEntity(b, null);
     }
