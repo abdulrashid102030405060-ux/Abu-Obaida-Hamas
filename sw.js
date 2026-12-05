@@ -1,5 +1,5 @@
-var CACHE = 'zone-royale-v1';
-var ASSETS = ['./', './index.html', './game.js?v=6', './manifest.json', './icon-192.png', './icon-512.png'];
+var CACHE = 'zone-royale-v2';
+var ASSETS = ['./', './index.html', './game.js?v=7', './manifest.json', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(ASSETS); }).then(function () { return self.skipWaiting(); }));
 });
