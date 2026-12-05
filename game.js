@@ -711,9 +711,9 @@ texLoader.load('assets/tex/metal_shed_nor.jpg', function (t) {
   shedRealMat.normalScale = new THREE.Vector2(0.7, 0.7);
   shedRealMat.needsUpdate = true;
 }, undefined, function () {});
-var refLeafDarkA = new THREE.MeshStandardMaterial({ color: 0xb0c4a0, map: leafTex, roughness: 1 });
-var refLeafDarkB = new THREE.MeshStandardMaterial({ color: 0xa2b892, map: leafTex, roughness: 1 });
-var refLeafLight = new THREE.MeshStandardMaterial({ color: 0xe4efd2, map: leafTex, roughness: 1 });
+var refLeafDarkA = new THREE.MeshStandardMaterial({ color: 0x9cb48e, map: leafTex, roughness: 1 });
+var refLeafDarkB = new THREE.MeshStandardMaterial({ color: 0x8ba47f, map: leafTex, roughness: 1 });
+var refLeafLight = new THREE.MeshStandardMaterial({ color: 0xf2fadf, map: leafTex, roughness: 1 });
 var barkMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: barkTex, roughness: 0.95 });
 var pineLeafMat = new THREE.MeshStandardMaterial({ color: 0x39592a, map: leafTex, roughness: 1 });
 var broadLeafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: leafTex, roughness: 1 });
@@ -769,11 +769,11 @@ function addTree(x, z) {
       branch.castShadow = true;
       scene.add(branch);
     }
-    for (var cn = 0; cn < 9; cn++) {
-      var ang = (cn / 9) * Math.PI * 2 + rand(-0.3, 0.3);
-      var ringR = cn === 0 ? 0 : (cn % 2 === 0 ? rand(1.5, 2.1) : rand(0.8, 1.3));
-      var hFrac = cn === 0 ? 0.5 : rand(0.22, 0.84);
-      var cr = cn === 0 ? rand(2.0, 2.4) : rand(1.3, 1.9);
+    for (var cn = 0; cn < 11; cn++) {
+      var ang = (cn / 11) * Math.PI * 2 + rand(-0.3, 0.3);
+      var ringR = cn === 0 ? 0 : (cn % 2 === 0 ? rand(1.7, 2.4) : rand(0.9, 1.5));
+      var hFrac = cn === 0 ? 0.5 : rand(0.2, 0.86);
+      var cr = cn === 0 ? rand(2.3, 2.7) : rand(1.5, 2.1);
       var crown = new THREE.Mesh(leafGeoPool[randi(0, leafGeoPool.length - 1)],
         (hFrac > 0.62 && cn % 3 === 0) ? refLeafLight : darkM);
       crown.position.set(x + Math.cos(ang) * ringR, bY + hFrac * 2.4 - 0.7, z + Math.sin(ang) * ringR);

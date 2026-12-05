@@ -1,5 +1,5 @@
-var CACHE = 'zone-royale-v9';
-var ASSETS = ['./', './index.html', './game.js?v=13', './manifest.json', './logo.png', './icon-192.png', './icon-512.png', './assets/sky.hdr', './assets/tex/asphalt_road_diff.jpg', './assets/tex/asphalt_road_nor.jpg', './assets/tex/bark_diff.jpg', './assets/tex/bark_nor.jpg', './assets/tex/brick_wall_bengal_diff.jpg', './assets/tex/brick_wall_bengal_nor.jpg', './assets/tex/dirt_path_diff.jpg', './assets/tex/dirt_path_nor.jpg', './assets/tex/grass_ground_r_diff.jpg', './assets/tex/grass_ground_r_nor.jpg', './assets/tex/metal_shed_diff.jpg', './assets/tex/metal_shed_nor.jpg', './assets/tex/plaster_white_diff.jpg', './assets/tex/plaster_white_nor.jpg', './assets/tex/roof_clay_diff.jpg', './assets/tex/roof_clay_nor.jpg', './assets/tex/wood_crate_diff.jpg', './assets/tex/wood_crate_nor.jpg', './js/SimplexNoise.js', './js/RGBELoader.js', './js/CopyShader.js', './js/EffectComposer.js', './js/RenderPass.js', './js/ShaderPass.js', './js/SSAOPass.js'];
+var CACHE = 'zone-royale-v10';
+var ASSETS = ['./', './index.html', './game.js?v=14', './manifest.json', './logo.png', './icon-192.png', './icon-512.png', './assets/sky.hdr', './assets/tex/asphalt_road_diff.jpg', './assets/tex/asphalt_road_nor.jpg', './assets/tex/bark_diff.jpg', './assets/tex/bark_nor.jpg', './assets/tex/brick_wall_bengal_diff.jpg', './assets/tex/brick_wall_bengal_nor.jpg', './assets/tex/dirt_path_diff.jpg', './assets/tex/dirt_path_nor.jpg', './assets/tex/grass_ground_r_diff.jpg', './assets/tex/grass_ground_r_nor.jpg', './assets/tex/metal_shed_diff.jpg', './assets/tex/metal_shed_nor.jpg', './assets/tex/plaster_white_diff.jpg', './assets/tex/plaster_white_nor.jpg', './assets/tex/roof_clay_diff.jpg', './assets/tex/roof_clay_nor.jpg', './assets/tex/wood_crate_diff.jpg', './assets/tex/wood_crate_nor.jpg', './js/SimplexNoise.js', './js/RGBELoader.js', './js/CopyShader.js', './js/EffectComposer.js', './js/RenderPass.js', './js/ShaderPass.js', './js/SSAOPass.js'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(ASSETS); }).then(function () { return self.skipWaiting(); }));
 });
@@ -10,12 +10,26 @@ self.addEventListener('activate', function (e) {
 });
 self.addEventListener('fetch', function (e) {
   if (e.request.method !== 'GET') return;
+  var url = e.request.url;
+  var isNav = e.request.mode === 'navigate' || (url.indexOf('index.html') !== -1);
+  var isSwFile = url.indexOf('sw.js') !== -1;
+  if (isNav || isSwFile) {
+    // always try the network first so updates land on a single refresh
+    e.respondWith(fetch(e.request).then(function (res) {
+      var copy = res.clone();
+      caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
+      return res;
+    }).catch(function () {
+      return caches.match(e.request).then(function (hit) { return hit || caches.match('./index.html'); });
+    }));
+    return;
+  }
   e.respondWith(caches.match(e.request).then(function (hit) {
     if (hit) return hit;
     return fetch(e.request).then(function (res) {
       var copy = res.clone();
       caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
       return res;
-    }).catch(function () { return caches.match('./index.html'); });
+    });
   }));
 });
