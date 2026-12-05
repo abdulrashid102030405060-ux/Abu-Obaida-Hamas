@@ -117,6 +117,25 @@
   <button class="btn" id="againBtn">নতুন ম্যাচ</button>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+  if (typeof THREE === 'undefined') {
+    document.write('<script src="https://unpkg.com/three@0.128.0/build/three.min.js"><\/script>');
+  }
+</script>
+<script>
+  if (typeof THREE === 'undefined') {
+    document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"><\/script>');
+  }
+</script>
+<script>
+  window.addEventListener('load', function () {
+    if (typeof THREE === 'undefined') {
+      document.getElementById('startScreen').innerHTML =
+        '<h1 style="color:#ff5a5a;-webkit-text-fill-color:#ff5a5a">লোড হচ্ছে না</h1>' +
+        '<p>ইন্টারনেট কানেকশন ছাড়া গেম চলবে না।<br>ইন্টারনেট চালু করে পেজটি রিফ্রেশ (F5) করুন।</p>';
+    }
+  });
+</script>
 <script src="game.js"></script>
 </body>
 </html>
