@@ -728,11 +728,20 @@ try {
             mm.needsUpdate = true;
           }
         });
-        gltf.scene.children.forEach(function (child) {
-          var box = new THREE.Box3().setFromObject(child);
-          var h = box.max.y - box.min.y;
-          if (h > 0.5) { treeTemplates.push(child); treeTemplateH.push(h); }
+        var tplSeen = {};
+        gltf.scene.traverse(function (o) {
+          if (o.name && o.name.indexOf('NormalTree_') === 0 && !tplSeen[o.name]) {
+            tplSeen[o.name] = true;
+            var box = new THREE.Box3().setFromObject(o);
+            var h = box.max.y - box.min.y;
+            if (h > 0.5) { treeTemplates.push(o); treeTemplateH.push(h); }
+          }
         });
+        if (typeof treeSpots !== 'undefined' && treeSpots.length && procTreeMeshes.length) {
+          for (var ts2 = 0; ts2 < procTreeMeshes.length; ts2++) scene.remove(procTreeMeshes[ts2]);
+          procTreeMeshes.length = 0;
+          for (var ts3 = 0; ts3 < treeSpots.length; ts3++) addTree(treeSpots[ts3].x, treeSpots[ts3].z, true);
+        }
       } catch (eTpl) {}
     }, undefined, function () {});
   }
@@ -760,7 +769,11 @@ function lumpyLeafGeo(seed) {
 }
 var leafGeoPool = [lumpyLeafGeo(1.3), lumpyLeafGeo(4.1), lumpyLeafGeo(7.7), lumpyLeafGeo(10.9)];
 
-function addTree(x, z) {
+var treeSpots = [];
+var procTreeMeshes = [];
+function addTree(x, z, noColl) {
+  var procRoot = null;
+  if (!noColl) treeSpots.push({ x: x, z: z });
   if (treeTemplates && treeTemplates.length) {
     var ti = randi(0, treeTemplates.length - 1);
     var tpl = treeTemplates[ti];
@@ -773,20 +786,22 @@ function addTree(x, z) {
       if (o.isMesh) { o.castShadow = !o.material.alphaTest; o.receiveShadow = false; }
     });
     scene.add(tree);
-    colliders.push({ x: x, z: z, hx: 0.7, hz: 0.7 });
+    procTreeMeshes.push(tree);
+    if (!noColl) colliders.push({ x: x, z: z, hx: 0.7, hz: 0.7 });
     return;
   }
   var th = rand(3.0, 4.2);
+  procRoot = new THREE.Group();
   var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.5, th, 9), barkMat);
   trunk.position.set(x, th / 2, z);
   trunk.rotation.z = rand(-0.05, 0.05);
   trunk.rotation.x = rand(-0.05, 0.05);
   trunk.castShadow = true;
-  scene.add(trunk);
+  procRoot.add(trunk);
   var flare = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.72, 0.7, 8), barkMat);
   flare.position.set(x, 0.3, z);
   flare.castShadow = true;
-  scene.add(flare);
+  procRoot.add(flare);
   if (Math.random() < 0.4) {
     var pm = Math.random() < 0.5 ? pineLeafMat : pineLeafMat2;
     for (var pt = 0; pt < 4; pt++) {
@@ -796,7 +811,7 @@ function addTree(x, z) {
       cone.rotation.y = rand(0, Math.PI);
       cone.rotation.z = rand(-0.04, 0.04);
       cone.castShadow = true;
-      scene.add(cone);
+      procRoot.add(cone);
     }
   } else {
     var bY = th + rand(0.9, 1.4);
@@ -809,7 +824,7 @@ function addTree(x, z) {
       branch.rotation.z = Math.cos(ba) * 0.5;
       branch.rotation.x = -Math.sin(ba) * 0.5;
       branch.castShadow = true;
-      scene.add(branch);
+      procRoot.add(branch);
     }
     for (var cn = 0; cn < 11; cn++) {
       var ang = (cn / 11) * Math.PI * 2 + rand(-0.3, 0.3);
@@ -822,9 +837,11 @@ function addTree(x, z) {
       crown.scale.set(cr, cr * rand(0.72, 0.85), cr);
       crown.rotation.y = rand(0, Math.PI * 2);
       crown.castShadow = true;
-      scene.add(crown);
+      procRoot.add(crown);
     }
   }
+  scene.add(procRoot);
+  procTreeMeshes.push(procRoot);
   colliders.push({ x: x, z: z, hx: 0.7, hz: 0.7 });
 }
 
