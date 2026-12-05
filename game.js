@@ -53,7 +53,7 @@ function makeCanvasTex(size, draw, repX, repY) {
 }
 
 var grassTex = makeCanvasTex(512, function (ctx, s) {
-  ctx.fillStyle = '#7d7a48';
+  ctx.fillStyle = '#8a8552';
   ctx.fillRect(0, 0, s, s);
   for (var i = 0; i < 9000; i++) {
     var dry = Math.random();
@@ -66,8 +66,8 @@ var grassTex = makeCanvasTex(512, function (ctx, s) {
     }
     ctx.fillRect(Math.random() * s, Math.random() * s, 1.5, 1 + Math.random() * 3);
   }
-  for (var d = 0; d < 46; d++) {
-    ctx.fillStyle = 'rgba(150, 124, 84, ' + (0.2 + Math.random() * 0.3) + ')';
+  for (var d = 0; d < 62; d++) {
+    ctx.fillStyle = 'rgba(150, 124, 84, ' + (0.3 + Math.random() * 0.35) + ')';
     ctx.beginPath();
     ctx.arc(Math.random() * s, Math.random() * s, 10 + Math.random() * 40, 0, Math.PI * 2);
     ctx.fill();
@@ -136,11 +136,11 @@ var roofTex = makeCanvasTex(256, function (ctx, s) {
 }, 2, 2);
 
 var roadTex = makeCanvasTex(256, function (ctx, s) {
-  ctx.fillStyle = '#77776f';
+  ctx.fillStyle = '#9b7f55';
   ctx.fillRect(0, 0, s, s);
   for (var i = 0; i < 4000; i++) {
     var v = 120 + Math.random() * 70;
-    ctx.fillStyle = 'rgba(' + v + ',' + v + ',' + Math.floor(v * 0.94) + ',0.5)';
+    ctx.fillStyle = 'rgba(' + v + ',' + Math.floor(v * 0.82) + ',' + Math.floor(v * 0.56) + ',0.5)';
     ctx.fillRect(Math.random() * s, Math.random() * s, 2, 2);
   }
   for (var p = 0; p < 14; p++) {
@@ -149,8 +149,9 @@ var roadTex = makeCanvasTex(256, function (ctx, s) {
     ctx.arc(Math.random() * s, Math.random() * s, 10 + Math.random() * 34, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.fillStyle = 'rgba(210, 200, 150, 0.5)';
-  for (var dash = 0; dash < 4; dash++) ctx.fillRect(s / 2 - 4, dash * 64 + 10, 8, 40);
+  ctx.fillStyle = 'rgba(110, 88, 58, 0.25)';
+  ctx.fillRect(s * 0.22, 0, 12, s);
+  ctx.fillRect(s * 0.66, 0, 12, s);
   for (var st = 0; st < 26; st++) {
     ctx.fillStyle = 'rgba(90, 76, 56, 0.5)';
     ctx.beginPath();
@@ -234,7 +235,7 @@ function addBox(x, z, w, d, h, color, collide) {
   return m;
 }
 
-var wallColors = [0xd8d2c4, 0xe0dbcd, 0xb9a88f, 0xd8d2c4, 0x9a9488, 0xe0dbcd, 0xa3866f, 0x8f937d];
+var wallColors = [0xd89a68, 0xc98a5a, 0xe0dbcd, 0xd89a68, 0xb87a4e, 0xe8e2d4, 0xc07a50, 0xd8b090];
 function addBuilding(cx, cz) {
   var floors = Math.random() < 0.55 ? 1 : (Math.random() < 0.65 ? 2 : 3);
   var w = rand(8, 15), d = rand(8, 15);
@@ -242,7 +243,7 @@ function addBuilding(cx, cz) {
   var isBrick = Math.random() < 0.45;
   var c = wallColors[randi(0, wallColors.length - 1)];
   var wallMat = isBrick
-    ? new THREE.MeshLambertMaterial({ color: Math.random() < 0.5 ? 0xffffff : 0xc9977a, map: brickTex })
+    ? new THREE.MeshLambertMaterial({ color: Math.random() < 0.6 ? 0xffffff : 0xd89a68, map: brickTex })
     : new THREE.MeshLambertMaterial({ color: c, map: wallTex });
   var walls = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
   walls.position.set(cx, h / 2, cz);
@@ -254,7 +255,18 @@ function addBuilding(cx, cz) {
   roof.position.set(cx, h + 0.2, cz);
   roof.castShadow = roof.receiveShadow = true;
   scene.add(roof);
-  var parMat = new THREE.MeshLambertMaterial({ color: isBrick ? 0x6e4636 : 0xb5ad9c });
+  var trimMat = new THREE.MeshLambertMaterial({ color: 0xece8dc });
+  var trimF = new THREE.Mesh(new THREE.BoxGeometry(w + 0.7, 0.3, d + 0.7), trimMat);
+  trimF.position.set(cx, h - 0.15, cz);
+  trimF.castShadow = true;
+  scene.add(trimF);
+  for (var q = 0; q < 4; q++) {
+    var pil = new THREE.Mesh(new THREE.BoxGeometry(0.35, h, 0.35), trimMat);
+    pil.position.set(cx + (q < 2 ? -w / 2 + 0.1 : w / 2 - 0.1), h / 2, cz + (q % 2 ? -d / 2 + 0.1 : d / 2 - 0.1));
+    pil.castShadow = true;
+    scene.add(pil);
+  }
+  var parMat = new THREE.MeshLambertMaterial({ color: isBrick ? 0x8a5a3e : 0xb5ad9c });
   var parF = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.55, 0.25), parMat);
   parF.position.set(cx, h + 0.65, cz + d / 2 + 0.1); parF.castShadow = true; scene.add(parF);
   var parB = parF.clone(); parB.position.z = cz - d / 2 - 0.1; scene.add(parB);
@@ -266,7 +278,7 @@ function addBuilding(cx, cz) {
     new THREE.MeshBasicMaterial({ color: 0x1c1f24 }));
   door.position.set(cx, 1.2, cz + d / 2 + 0.06);
   scene.add(door);
-  var frameMat = new THREE.MeshLambertMaterial({ color: 0xd8d2c2 });
+  var frameMat = new THREE.MeshLambertMaterial({ color: 0xece8dc });
   var plankMat = new THREE.MeshLambertMaterial({ color: 0x6e5a3e });
   var glassMat = new THREE.MeshBasicMaterial({ color: 0x35506b });
   var winPerFloor = w > 11 ? 3 : 2;
@@ -323,6 +335,26 @@ function addBuilding(cx, cz) {
     }
   }
 }
+function addShed(cx, cz) {
+  var w = rand(4, 6), d = rand(4, 6), h = rand(2.2, 2.8);
+  var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d),
+    new THREE.MeshLambertMaterial({ color: Math.random() < 0.5 ? 0xd8d2c4 : 0xb0a288, map: wallTex }));
+  m.position.set(cx, h / 2, cz);
+  m.castShadow = m.receiveShadow = true;
+  scene.add(m);
+  colliders.push({ x: cx, z: cz, hx: w / 2 + 0.3, hz: d / 2 + 0.3 });
+  var roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.9, 0.12, d + 0.9),
+    new THREE.MeshLambertMaterial({ color: 0xffffff, map: roofTex }));
+  roof.position.set(cx, h + 0.18, cz);
+  roof.rotation.x = rand(-0.08, 0.08);
+  roof.rotation.z = rand(-0.08, 0.08);
+  roof.castShadow = true;
+  scene.add(roof);
+  var door2 = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 2.0),
+    new THREE.MeshBasicMaterial({ color: 0x2a2620 }));
+  door2.position.set(cx, 1.0, cz + d / 2 + 0.05);
+  scene.add(door2);
+}
 function addTree(x, z) {
   var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.48, 3.2, 6),
     new THREE.MeshLambertMaterial({ color: 0x5f4229 }));
@@ -366,8 +398,10 @@ var towns = [];
 for (var t = 0; t < 6; t++) {
   var tcx = rand(-HALF * 0.7, HALF * 0.7), tcz = rand(-HALF * 0.7, HALF * 0.7);
   towns.push({ x: tcx, z: tcz });
-  var nb = randi(6, 9);
-  for (var bi = 0; bi < nb; bi++) addBuilding(tcx + rand(-22, 22), tcz + rand(-22, 22));
+  var nb = randi(3, 5);
+  for (var bi = 0; bi < nb; bi++) addBuilding(tcx + rand(-32, 32), tcz + rand(-32, 32));
+  var ns = randi(2, 3);
+  for (var si = 0; si < ns; si++) addShed(tcx + rand(-34, 34), tcz + rand(-34, 34));
 }
 for (var lh = 0; lh < 14; lh++) addBuilding(rand(-HALF * 0.85, HALF * 0.85), rand(-HALF * 0.85, HALF * 0.85));
 for (var ti = 0; ti < 160; ti++) {
