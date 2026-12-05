@@ -136,11 +136,11 @@ var roofTex = makeCanvasTex(256, function (ctx, s) {
 }, 2, 2);
 
 var roadTex = makeCanvasTex(256, function (ctx, s) {
-  ctx.fillStyle = '#9b7f55';
+  ctx.fillStyle = '#a8a69c';
   ctx.fillRect(0, 0, s, s);
   for (var i = 0; i < 4000; i++) {
     var v = 120 + Math.random() * 70;
-    ctx.fillStyle = 'rgba(' + v + ',' + Math.floor(v * 0.82) + ',' + Math.floor(v * 0.56) + ',0.5)';
+    ctx.fillStyle = 'rgba(' + v + ',' + v + ',' + Math.floor(v * 0.96) + ',0.5)';
     ctx.fillRect(Math.random() * s, Math.random() * s, 2, 2);
   }
   for (var p = 0; p < 14; p++) {
@@ -149,9 +149,11 @@ var roadTex = makeCanvasTex(256, function (ctx, s) {
     ctx.arc(Math.random() * s, Math.random() * s, 10 + Math.random() * 34, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.fillStyle = 'rgba(110, 88, 58, 0.25)';
+  ctx.fillStyle = 'rgba(70, 68, 60, 0.18)';
   ctx.fillRect(s * 0.22, 0, 12, s);
   ctx.fillRect(s * 0.66, 0, 12, s);
+  ctx.fillStyle = 'rgba(215, 208, 170, 0.55)';
+  for (var dash = 0; dash < 4; dash++) ctx.fillRect(s / 2 - 4, dash * 64 + 12, 8, 36);
   for (var st = 0; st < 26; st++) {
     ctx.fillStyle = 'rgba(90, 76, 56, 0.5)';
     ctx.beginPath();
@@ -304,6 +306,19 @@ function addBuilding(cx, cz) {
       }
     }
   }
+  if (floors > 1 && Math.random() < 0.55) {
+    var stMat = new THREE.MeshLambertMaterial({ color: isBrick ? 0x8a5a3e : 0xa89f8c });
+    var stX = cx - w / 2 - 0.55;
+    for (var ss = 0; ss < 10; ss++) {
+      var step = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.14, 0.42), stMat);
+      step.position.set(stX, 0.3 + ss * (h / 10.5), cz + d / 2 - 0.3 - ss * 0.4);
+      step.castShadow = true;
+      scene.add(step);
+    }
+    var railSt = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.9, d * 0.75), stMat);
+    railSt.position.set(stX - 0.5, h * 0.45, cz);
+    scene.add(railSt);
+  }
   if (h > 5.5 && Math.random() < 0.6) {
     var bY = h * 0.52;
     var slab = new THREE.Mesh(new THREE.BoxGeometry(w * 0.55, 0.18, 1.5),
@@ -450,6 +465,108 @@ for (var bu = 0; bu < 120; bu++) {
   bush.position.set(rand(-HALF * 0.95, HALF * 0.95), bS * 0.4, rand(-HALF * 0.95, HALF * 0.95));
   bush.castShadow = true;
   scene.add(bush);
+}
+
+/* ---------- utility poles, crates, barrels, fences ---------- */
+var poleGeo = new THREE.CylinderGeometry(0.09, 0.12, 7.5, 7);
+var poleMat = new THREE.MeshLambertMaterial({ color: 0x5a4a38 });
+var crossGeo = new THREE.BoxGeometry(1.6, 0.09, 0.09);
+var poles = [];
+for (var pi2 = 0; pi2 < 16; pi2++) {
+  var px = -HALF * 0.8 + (pi2 % 8) * (HALF * 1.6 / 7);
+  var pz = (pi2 < 8 ? -18 : 18) + rand(-6, 6);
+  var pole = new THREE.Mesh(poleGeo, poleMat);
+  pole.position.set(px, 3.75, pz);
+  pole.castShadow = true;
+  scene.add(pole);
+  var cross = new THREE.Mesh(crossGeo, poleMat);
+  cross.position.set(px, 6.9, pz);
+  scene.add(cross);
+  colliders.push({ x: px, z: pz, hx: 0.3, hz: 0.3 });
+  poles.push({ x: px, z: pz, y: 6.9 });
+}
+var wireGeo = new THREE.CylinderGeometry(0.022, 0.022, 1, 4);
+wireGeo.rotateX(Math.PI / 2);
+var wireMat = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
+for (var wl = 0; wl < 2; wl++) {
+  for (var wi2 = 0; wi2 < poles.length - 1; wi2++) {
+    var a = poles[wi2], b = poles[wi2 + 1];
+    var segLen = Math.hypot(b.x - a.x, b.z - a.z);
+    if (segLen > 80) continue;
+    for (var wo = 0; wo < 2; wo++) {
+      var off = wo === 0 ? -0.5 : 0.5;
+      var wire = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, segLen, 4), wireMat);
+      wire.geometry.rotateX(Math.PI / 2);
+      var mid = new THREE.Vector3((a.x + b.x) / 2 + off * 0.0, (a.y + b.y) / 2 - 0.25 - wl * 0.3, (a.z + b.z) / 2 + off);
+      wire.position.copy(mid);
+      var target = new THREE.Vector3(b.x + off * 0.0, b.y - 0.25 - wl * 0.3, b.z + off);
+      wire.lookAt(target);
+      scene.add(wire);
+    }
+  }
+}
+var crateColors = [0x8a6a42, 0x7a5c38, 0x9a7a4e];
+for (var cr = 0; cr < 34; cr++) {
+  var ct = towns[randi(0, towns.length - 1)];
+  var crx = ct.x + rand(-28, 28), crz = ct.z + rand(-28, 28);
+  var cs = rand(0.7, 1.2);
+  var crate = new THREE.Mesh(new THREE.BoxGeometry(cs, cs, cs),
+    new THREE.MeshLambertMaterial({ color: crateColors[randi(0, crateColors.length - 1)] }));
+  crate.position.set(crx, cs / 2, crz);
+  crate.rotation.y = rand(0, Math.PI);
+  crate.castShadow = crate.receiveShadow = true;
+  scene.add(crate);
+  if (Math.random() < 0.4) {
+    var crate2 = crate.clone();
+    crate2.position.y = cs * 1.5;
+    crate2.rotation.y = rand(0, Math.PI);
+    crate2.scale.setScalar(0.8);
+    scene.add(crate2);
+  }
+  colliders.push({ x: crx, z: crz, hx: cs / 2 + 0.2, hz: cs / 2 + 0.2 });
+}
+var barrelColors = [0x8a3a2e, 0x3e6b52, 0x6b6b70];
+for (var ba = 0; ba < 22; ba++) {
+  var bt = towns[randi(0, towns.length - 1)];
+  var bx = bt.x + rand(-30, 30), bz = bt.z + rand(-30, 30);
+  var bh2 = rand(0.9, 1.15);
+  var barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, bh2, 10),
+    new THREE.MeshLambertMaterial({ color: barrelColors[randi(0, barrelColors.length - 1)] }));
+  barrel.position.set(bx, bh2 / 2, bz);
+  barrel.castShadow = true;
+  scene.add(barrel);
+  var rib = new THREE.Mesh(new THREE.CylinderGeometry(0.335, 0.335, 0.06, 10),
+    new THREE.MeshLambertMaterial({ color: 0x2e2e30 }));
+  rib.position.set(bx, bh2 * 0.7, bz);
+  scene.add(rib);
+  var rib2 = rib.clone();
+  rib2.position.y = bh2 * 0.3;
+  scene.add(rib2);
+  colliders.push({ x: bx, z: bz, hx: 0.5, hz: 0.5 });
+}
+var fenceMat = new THREE.MeshLambertMaterial({ color: 0x7a6a52 });
+for (var fn = 0; fn < 10; fn++) {
+  var ft = towns[randi(0, towns.length - 1)];
+  var fx = ft.x + rand(-34, 34), fz = ft.z + rand(-34, 34);
+  var fang = rand(0, Math.PI);
+  var fLen = randi(4, 8);
+  for (var fp = 0; fp < fLen; fp++) {
+    var postX = fx + Math.cos(fang) * fp * 1.6;
+    var postZ = fz + Math.sin(fang) * fp * 1.6;
+    if (Math.abs(postX) > HALF - 4 || Math.abs(postZ) > HALF - 4) break;
+    var broken = Math.random() < 0.2;
+    var post = new THREE.Mesh(new THREE.BoxGeometry(0.12, broken ? 0.6 : 1.3, 0.12), fenceMat);
+    post.position.set(postX, broken ? 0.3 : 0.65, postZ);
+    post.rotation.z = broken ? rand(-0.3, 0.3) : 0;
+    post.castShadow = true;
+    scene.add(post);
+    if (!broken && fp < fLen - 1) {
+      var rail = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 0.05), fenceMat);
+      rail.position.set(postX + Math.cos(fang) * 0.8, 0.55 + rand(0, 0.45), postZ + Math.sin(fang) * 0.8);
+      rail.rotation.y = -fang;
+      scene.add(rail);
+    }
+  }
 }
 
 /* ---------- old rusted vehicles (drivable) ---------- */
