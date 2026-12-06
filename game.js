@@ -743,6 +743,8 @@ var treeTemplates = null;
 var treeTemplateH = [];
 var hdTreeTpl = null;
 var hdTreeH = 5;
+var humanTpl = null;
+var planeTpl = null;
 try {
   if (THREE.GLTFLoader) {
     new THREE.GLTFLoader().load('assets/trees.glb', function (gltf) {
@@ -835,7 +837,39 @@ try {
       } catch (eHd2) {}
     }, undefined, function () {});
   }
-} catch (eGltf) {}
+ } catch (eGltf) {}
+
+try {
+  if (THREE.GLTFLoader) {
+    new THREE.GLTFLoader().load('assets/human_rig.glb', function (gltfH) {
+      try {
+        humanTpl = gltfH.scene;
+        humanTpl.updateMatrixWorld(true);
+        if (player && player.mesh && !player.mesh.userData.human) {
+          var nmH = makeCharacterMesh(0x4a5d3a);
+          if (nmH && nmH.userData.human) {
+            scene.remove(player.mesh);
+            player.mesh = nmH;
+            scene.add(player.mesh);
+          }
+        }
+      } catch (eHum) {}
+    }, undefined, function () {});
+    new THREE.GLTFLoader().load('assets/airplane.glb', function (gltfA) {
+      try {
+        planeTpl = gltfA.scene;
+        planeTpl.updateMatrixWorld(true);
+        if (drop && drop.planeMesh) {
+          while (drop.planeMesh.children.length) drop.planeMesh.remove(drop.planeMesh.children[0]);
+          var apT = planeTpl.clone(true);
+          apT.scale.set(0.5, 0.5, 0.5);
+          apT.position.set(0, -0.4, 0.5);
+          drop.planeMesh.add(apT);
+        }
+      } catch (eAir) {}
+    }, undefined, function () {});
+  }
+} catch (eGltf2) {}
 
 var refLeafDarkA = new THREE.MeshStandardMaterial({ color: 0x9cb48e, map: leafTex, roughness: 1 });
 var refLeafDarkB = new THREE.MeshStandardMaterial({ color: 0x8ba47f, map: leafTex, roughness: 1 });
@@ -1644,7 +1678,52 @@ var camoTex = makeCamoTex('#5d6b4a', ['#3e4a32', '#6e6a4a', '#2f352a', '#7a7458'
 var camoTexDesert = makeCamoTex('#8b7d5a', ['#6e5f3e', '#9c8f68', '#5c5138', '#a89a72', '#4a4028']);
 var camoTexDark = makeCamoTex('#3a4038', ['#2a2f2a', '#4a5248', '#1f241f', '#555d50']);
 
+function makeHumanCharacter(color) {
+  var g = new THREE.Group();
+  var src = humanTpl.clone(true);
+  var shirtTone = new THREE.Color(color);
+  var pantsTone = new THREE.Color(PANTS_TONES[randi(0, PANTS_TONES.length - 1)]);
+  var skinTone = new THREE.Color(SKIN_TONES[randi(0, SKIN_TONES.length - 1)]);
+  var hairTones = [0x1d1712, 0x2e2418, 0x3a2c1c, 0x14100c];
+  var hairTone = new THREE.Color(hairTones[randi(0, hairTones.length - 1)]);
+  src.traverse(function (o) {
+    if (!o.isMesh || !o.material) return;
+    o.castShadow = true;
+    var mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (var mi = 0; mi < mats.length; mi++) {
+      var m = mats[mi];
+      if (!m) continue;
+      if (m.name === 'shirt') { var c1 = m.clone(); c1.color.copy(shirtTone); mats[mi] = c1; }
+      else if (m.name === 'pants') { var c2 = m.clone(); c2.color.copy(pantsTone); mats[mi] = c2; }
+      else if (m.name === 'skin') { var c3 = m.clone(); c3.color.copy(skinTone); mats[mi] = c3; }
+      else if (m.name === 'hair') { var c4 = m.clone(); c4.color.copy(hairTone); mats[mi] = c4; }
+      else { mats[mi] = m.clone(); }
+    }
+    o.material = Array.isArray(o.material) ? mats : mats[0];
+  });
+  g.add(src);
+  var u = { lKnee: null, rKnee: null, human: true };
+  for (var ci = 0; ci < src.children.length; ci++) {
+    var ch = src.children[ci];
+    if (ch.name === 'legL') u.lLeg = ch;
+    else if (ch.name === 'legR') u.rLeg = ch;
+    else if (ch.name === 'armL') u.lArm = ch;
+    else if (ch.name === 'armR') u.rArm = ch;
+    else if (ch.name === 'body') { u.body = ch; ch.userData.baseY = ch.position.y; }
+  }
+  if (!u.lLeg || !u.rLeg || !u.body) throw new Error('rig incomplete');
+  var gunH = buildGun();
+  gunH.position.set(0.26, 1.24, 0.38);
+  gunH.rotation.y = -0.12;
+  g.add(gunH);
+  g.userData = u;
+  return g;
+}
+
 function makeCharacterMesh(color) {
+  if (humanTpl) {
+    try { return makeHumanCharacter(color); } catch (eHum3) {}
+  }
   var g = new THREE.Group();
   var skin = SKIN_TONES[randi(0, SKIN_TONES.length - 1)];
   var camoPick = Math.random() < 0.5 ? camoTex : (Math.random() < 0.5 ? camoTexDesert : camoTexDark);
@@ -1793,9 +1872,10 @@ function makeCharacterMesh(color) {
     peak.position.set(0, 1.94, 0.24); g.add(peak);
   }
 
+function buildGun() {
+  var gun = new THREE.Group();
   var gunMat = new THREE.MeshStandardMaterial({ color: 0x23262b, roughness: 0.45, metalness: 0.55 });
   var furnMat = new THREE.MeshStandardMaterial({ color: 0x4a4436, roughness: 0.8 });
-  var gun = new THREE.Group();
   var receiver = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.13, 0.62), gunMat);
   gun.add(receiver);
   var handguard = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.09, 0.42), furnMat);
@@ -1824,6 +1904,10 @@ function makeCharacterMesh(color) {
   var dotMat = new THREE.MeshBasicMaterial({ color: 0xd23c3c });
   var redDot = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 6), dotMat);
   redDot.position.set(0, 0.125, 0.12); gun.add(redDot);
+  return gun;
+}
+
+  var gun = buildGun();
   gun.position.set(0.28, 1.28, 0.4);
   gun.rotation.y = -0.12;
   g.add(gun);
@@ -1835,6 +1919,7 @@ function makeCharacterMesh(color) {
 function animateCharacter(mesh, moving, t, rate) {
   var u = mesh.userData;
   if (!u || !u.lLeg) return;
+  var by = (u.body && u.body.userData && u.body.userData.baseY !== undefined) ? u.body.userData.baseY : 1.26;
   var r = rate || 9;
   if (moving) {
     var s = Math.sin(t * r) * 0.62;
@@ -1845,7 +1930,7 @@ function animateCharacter(mesh, moving, t, rate) {
     if (u.rKnee) u.rKnee.rotation.x = Math.max(0, c) * 1.15;
     u.lArm.rotation.x = -s * 0.75;
     u.rArm.rotation.x = -1.35 - s * 0.12;
-    u.body.position.y = 1.26 + Math.abs(c) * 0.045;
+    u.body.position.y = by + Math.abs(c) * 0.045;
     u.body.rotation.x = 0.07;
   } else {
     u.lLeg.rotation.x *= 0.85;
@@ -1854,7 +1939,7 @@ function animateCharacter(mesh, moving, t, rate) {
     if (u.rKnee) u.rKnee.rotation.x *= 0.8;
     u.lArm.rotation.x *= 0.85;
     u.rArm.rotation.x = -1.35;
-    u.body.position.y += (1.26 - u.body.position.y) * 0.15;
+    u.body.position.y += (by - u.body.position.y) * 0.15;
     u.body.rotation.x *= 0.85;
   }
 }
@@ -2045,6 +2130,18 @@ var drop = { active: false, stage: 'plane', px: 0, pz: 0, dx: 1, dz: 0, t: 0, sp
 
 function makePlaneMesh() {
   var g = new THREE.Group();
+  if (planeTpl) {
+    try {
+      var apM = planeTpl.clone(true);
+      apM.scale.set(0.5, 0.5, 0.5);
+      apM.position.set(0, -0.4, 0.5);
+      apM.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+      g.add(apM);
+      g.visible = false;
+      scene.add(g);
+      return g;
+    } catch (ePlaneM) {}
+  }
   var bodyMat = new THREE.MeshStandardMaterial({ color: 0xb8c4cc, roughness: 0.45, metalness: 0.6 });
   var fus = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.4, 14, 10), bodyMat);
   fus.rotation.x = Math.PI / 2;
