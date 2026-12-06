@@ -741,6 +741,8 @@ function makeFoliageTex() {
 var foliageTex = makeFoliageTex();
 var treeTemplates = null;
 var treeTemplateH = [];
+var hdTreeTpl = null;
+var hdTreeH = 5;
 try {
   if (THREE.GLTFLoader) {
     new THREE.GLTFLoader().load('assets/trees.glb', function (gltf) {
@@ -792,6 +794,46 @@ try {
         }
       } catch (eTpl) {}
     }, undefined, function () {});
+    new THREE.GLTFLoader().load('assets/hd_tree.glb', function (gltf2) {
+      try {
+        gltf2.scene.updateMatrixWorld(true);
+        var hb = new THREE.Box3().setFromObject(gltf2.scene);
+        var hh = hb.max.y - hb.min.y;
+        if (hh > 0.5) {
+          gltf2.scene.traverse(function (o) {
+            if (o.isMesh && o.material) {
+              var mm = o.material;
+              if (o.name === 'leaves') {
+                mm.map = foliageTex;
+                mm.color.set(0xffffff);
+                mm.transparent = false;
+                mm.alphaTest = 0.4;
+                mm.side = THREE.DoubleSide;
+                mm.roughness = 1;
+              } else {
+                mm.roughness = 0.95;
+                mm.metalness = 0;
+                texLoader.load('assets/tex/bark_diff.jpg', function (bt) {
+                  bt.wrapS = bt.wrapT = THREE.RepeatWrapping;
+                  bt.encoding = THREE.sRGBEncoding;
+                  mm.map = bt;
+                  mm.needsUpdate = true;
+                }, undefined, function () {});
+                texLoader.load('assets/tex/bark_nor.jpg', function (bn) {
+                  bn.wrapS = bn.wrapT = THREE.RepeatWrapping;
+                  mm.normalMap = bn;
+                  mm.normalScale = new THREE.Vector2(0.8, 0.8);
+                  mm.needsUpdate = true;
+                }, undefined, function () {});
+              }
+              mm.needsUpdate = true;
+            }
+          });
+          hdTreeTpl = gltf2.scene;
+          hdTreeH = hh;
+        }
+      } catch (eHd2) {}
+    }, undefined, function () {});
   }
 } catch (eGltf) {}
 
@@ -822,6 +864,20 @@ var procTreeMeshes = [];
 function addTree(x, z, noColl) {
   var procRoot = null;
   if (!noColl) treeSpots.push({ x: x, z: z });
+  if (hdTreeTpl && Math.random() < 0.22) {
+    var hdt = hdTreeTpl.clone();
+    var hts = rand(6.5, 9.5) / hdTreeH;
+    hdt.scale.multiplyScalar(hts);
+    hdt.rotation.y = rand(0, Math.PI * 2);
+    hdt.position.set(x, 0, z);
+    hdt.traverse(function (o) {
+      if (o.isMesh) { o.castShadow = !o.material.alphaTest; o.receiveShadow = false; }
+    });
+    scene.add(hdt);
+    procTreeMeshes.push(hdt);
+    if (!noColl) colliders.push({ x: x, z: z, hx: 0.7, hz: 0.7 });
+    return;
+  }
   if (treeTemplates && treeTemplates.length) {
     var ti = randi(0, treeTemplates.length - 1);
     var tpl = treeTemplates[ti];
