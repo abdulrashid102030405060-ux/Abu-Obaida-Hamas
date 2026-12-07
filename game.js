@@ -745,6 +745,11 @@ var hdTreeTpl = null;
 var hdTreeH = 5;
 var humanTpl = null;
 var planeTpl = null;
+var rifleTpl = null;
+var jeepTpl = null;
+var houseTpl = null;
+var tree2Tpl = null;
+var houseSpots = [];
 try {
   if (THREE.GLTFLoader) {
     new THREE.GLTFLoader().load('assets/trees.glb', function (gltf) {
@@ -868,6 +873,47 @@ try {
         }
       } catch (eAir) {}
     }, undefined, function () {});
+    new THREE.GLTFLoader().load('assets/rifle.glb', function (gR) {
+      try { rifleTpl = gR.scene; rifleTpl.updateMatrixWorld(true); } catch (eR) {}
+    }, undefined, function () {});
+    new THREE.GLTFLoader().load('assets/jeep.glb', function (gJ) {
+      try {
+        jeepTpl = gJ.scene;
+        jeepTpl.updateMatrixWorld(true);
+        for (var vj = 0; vj < vehicles.length; vj++) {
+          var vj2 = vehicles[vj];
+          if (vj2.jeep && !vj2.jeepDone) {
+            var nj2 = makeJeepMesh();
+            if (nj2) {
+              nj2.position.copy(vj2.mesh.position);
+              nj2.rotation.copy(vj2.mesh.rotation);
+              scene.remove(vj2.mesh);
+              scene.add(nj2);
+              vj2.mesh = nj2;
+            }
+            vj2.jeepDone = true;
+          }
+        }
+      } catch (eJ) {}
+    }, undefined, function () {});
+    new THREE.GLTFLoader().load('assets/house.glb', function (gHo) {
+      try {
+        houseTpl = gHo.scene;
+        houseTpl.updateMatrixWorld(true);
+        for (var hs2 = 0; hs2 < houseSpots.length; hs2++) spawnModelHouse(houseSpots[hs2]);
+      } catch (eHo) {}
+    }, undefined, function () {});
+    new THREE.GLTFLoader().load('assets/tree2.glb', function (gT2) {
+      try {
+        tree2Tpl = gT2.scene;
+        tree2Tpl.updateMatrixWorld(true);
+        if (typeof treeSpots !== 'undefined' && treeSpots.length && procTreeMeshes.length) {
+          for (var ts4 = 0; ts4 < procTreeMeshes.length; ts4++) scene.remove(procTreeMeshes[ts4]);
+          procTreeMeshes.length = 0;
+          for (var ts5 = 0; ts5 < treeSpots.length; ts5++) addTree(treeSpots[ts5].x, treeSpots[ts5].z, true);
+        }
+      } catch (eT2) {}
+    }, undefined, function () {});
   }
 } catch (eGltf2) {}
 
@@ -898,6 +944,21 @@ var procTreeMeshes = [];
 function addTree(x, z, noColl) {
   var procRoot = null;
   if (!noColl) treeSpots.push({ x: x, z: z });
+  if (tree2Tpl && Math.random() < 0.12) {
+    var t2w = new THREE.Group();
+    var t2i = new THREE.Group();
+    t2i.rotation.x = -Math.PI / 2;
+    t2i.add(tree2Tpl.clone(true));
+    t2w.add(t2i);
+    t2w.scale.multiplyScalar(rand(6.0, 8.0) / 5.8);
+    t2w.rotation.y = rand(0, Math.PI * 2);
+    t2w.position.set(x, 0, z);
+    t2w.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
+    scene.add(t2w);
+    procTreeMeshes.push(t2w);
+    if (!noColl) colliders.push({ x: x, z: z, hx: 0.7, hz: 0.7 });
+    return;
+  }
   if (hdTreeTpl && Math.random() < 0.22) {
     var hdt = hdTreeTpl.clone();
     var hts = rand(6.5, 9.5) / hdTreeH;
@@ -1002,8 +1063,11 @@ for (var t = 0; t < 6; t++) {
   for (var bi = 0; bi < nb; bi++) addBuilding(tcx + rand(-32, 32), tcz + rand(-32, 32));
   var ns = randi(2, 3);
   for (var si = 0; si < ns; si++) addShed(tcx + rand(-34, 34), tcz + rand(-34, 34));
+  var nh2 = randi(1, 2);
+  for (var hi2 = 0; hi2 < nh2; hi2++) addModelHouse(tcx + rand(-38, 38), tcz + rand(-38, 38), randi(0, 3) * Math.PI / 2);
 }
 for (var lh = 0; lh < 14; lh++) addBuilding(rand(-HALF * 0.85, HALF * 0.85), rand(-HALF * 0.85, HALF * 0.85));
+for (var lh2 = 0; lh2 < 8; lh2++) addModelHouse(rand(-HALF * 0.8, HALF * 0.8), rand(-HALF * 0.8, HALF * 0.8), randi(0, 3) * Math.PI / 2);
 for (var ti = 0; ti < 160; ti++) {
   var tx = rand(-HALF * 0.95, HALF * 0.95), tz = rand(-HALF * 0.95, HALF * 0.95);
   var nearB = false;
@@ -1320,13 +1384,15 @@ function makeVehicleMesh(color, isTruck) {
   return g;
 }
 function spawnVehicle(x, z, rotY, isTruck) {
-  var mesh = makeVehicleMesh(RUST_COLORS[randi(0, RUST_COLORS.length - 1)], isTruck);
+  var jeep = isTruck === 'jeep';
+  var mesh = jeep ? makeJeepMesh() : null;
+  if (!mesh) mesh = makeVehicleMesh(RUST_COLORS[randi(0, RUST_COLORS.length - 1)], isTruck);
   mesh.position.set(x, 0, z);
   mesh.rotation.y = rotY;
   scene.add(mesh);
-  var v = { x: x, z: z, sx: x, sz: z, yaw: rotY, sy: rotY, speed: 0, occupied: false, mesh: mesh };
+  var v = { x: x, z: z, sx: x, sz: z, yaw: rotY, sy: rotY, speed: 0, occupied: false, mesh: mesh, jeep: jeep };
   vehicles.push(v);
-  colliders.push({ x: x, z: z, hx: 1.4, hz: 2.4, v: v });
+  colliders.push({ x: x, z: z, hx: jeep ? 1.2 : 1.4, hz: jeep ? 1.6 : 2.4, v: v });
 }
 for (var vs = 0; vs < 12; vs++) {
   var tV = towns[randi(0, towns.length - 1)];
@@ -1340,7 +1406,7 @@ for (var vs = 0; vs < 12; vs++) {
       if (Math.abs(ccv.x - vx) < ccv.hx + 4.5 && Math.abs(ccv.z - vz) < ccv.hz + 4.5) { blocked = true; break; }
     }
   }
-  spawnVehicle(vx, vz, rand(0, Math.PI * 2), vs % 3 === 0);
+  spawnVehicle(vx, vz, rand(0, Math.PI * 2), vs % 4 === 1 ? 'jeep' : vs % 3 === 0);
 }
 
 function nearVehicle(r) {
@@ -1678,6 +1744,61 @@ var camoTex = makeCamoTex('#5d6b4a', ['#3e4a32', '#6e6a4a', '#2f352a', '#7a7458'
 var camoTexDesert = makeCamoTex('#8b7d5a', ['#6e5f3e', '#9c8f68', '#5c5138', '#a89a72', '#4a4028']);
 var camoTexDark = makeCamoTex('#3a4038', ['#2a2f2a', '#4a5248', '#1f241f', '#555d50']);
 
+function makeJeepMesh() {
+  var g = new THREE.Group();
+  if (!jeepTpl) return null;
+  try {
+    var wrap = new THREE.Group();
+    wrap.rotation.y = Math.PI / 2;
+    var inner = new THREE.Group();
+    inner.rotation.x = -Math.PI / 2;
+    var jm = jeepTpl.clone(true);
+    jm.scale.set(1.15, 1.15, 1.15);
+    jm.traverse(function (o) { if (o.isMesh) { o.castShadow = true; if (o.material) o.material = o.material.clone(); } });
+    inner.add(jm);
+    wrap.add(inner);
+    g.add(wrap);
+    var wheelGeoJ = new THREE.CylinderGeometry(0.42, 0.42, 0.32, 10);
+    var wheelMatJ = new THREE.MeshLambertMaterial({ color: 0x1a1c1f });
+    var wheelsJ = [];
+    var wposJ = [[-1.05, 1.3], [1.05, 1.3], [-1.05, -1.3], [1.05, -1.3]];
+    for (var wj = 0; wj < 4; wj++) {
+      var pivotJ = new THREE.Group();
+      pivotJ.position.set(wposJ[wj][0], 0.42, wposJ[wj][1]);
+      var wmJ = new THREE.Mesh(wheelGeoJ, wheelMatJ);
+      wmJ.rotation.z = Math.PI / 2;
+      wmJ.castShadow = true;
+      pivotJ.add(wmJ);
+      g.add(pivotJ);
+      wheelsJ.push(pivotJ);
+    }
+    g.userData.wheels = wheelsJ;
+    return g;
+  } catch (eJeep) { return null; }
+}
+
+function spawnModelHouse(spot) {
+  try {
+    var wrapH = new THREE.Group();
+    wrapH.rotation.y = spot.rot;
+    var innerH = new THREE.Group();
+    innerH.rotation.x = -Math.PI / 2;
+    var hm = houseTpl.clone(true);
+    hm.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.material) o.material = o.material.clone(); } });
+    innerH.add(hm);
+    wrapH.add(innerH);
+    wrapH.position.set(spot.x, 0, spot.z);
+    scene.add(wrapH);
+  } catch (eHo2) {}
+}
+
+function addModelHouse(cx, cz, rot) {
+  var spot = { x: cx, z: cz, rot: rot };
+  houseSpots.push(spot);
+  colliders.push({ x: cx, z: cz, hx: 3.3, hz: 3.3 });
+  if (houseTpl) spawnModelHouse(spot);
+}
+
 function makeHumanCharacter(color) {
   var g = new THREE.Group();
   var src = humanTpl.clone(true);
@@ -1874,6 +1995,18 @@ function makeCharacterMesh(color) {
 
 function buildGun() {
   var gun = new THREE.Group();
+  if (rifleTpl) {
+    try {
+      var gm2 = rifleTpl.clone(true);
+      gm2.rotation.y = Math.PI / 2;
+      gm2.scale.set(0.34, 0.34, 0.34);
+      gm2.traverse(function (o) {
+        if (o.isMesh) { o.castShadow = true; if (o.material) { o.material = o.material.clone(); o.material.roughness = 0.45; o.material.metalness = 0.55; } }
+      });
+      gun.add(gm2);
+      return gun;
+    } catch (eGunTpl) {}
+  }
   var gunMat = new THREE.MeshStandardMaterial({ color: 0x23262b, roughness: 0.45, metalness: 0.55 });
   var furnMat = new THREE.MeshStandardMaterial({ color: 0x4a4436, roughness: 0.8 });
   var receiver = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.13, 0.62), gunMat);
