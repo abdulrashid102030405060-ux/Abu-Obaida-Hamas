@@ -3,7 +3,8 @@
 গেমটির আসল ডেস্কটপ অ্যাপ (Electron)। ইন্টারনেট ছাড়াই চলে — সব টেক্সচার, মডেল, three.js সব লোকাল।
 
 ## ডাউনলোড (তৈরি অ্যাপ)
-GitHub Releases পেজ থেকে:
+রিপোজিটরির `app-build/` ফোল্ডার থেকে সরাসরি ডাউনলোড:
+https://github.com/abdulrashid102030405060-ux/Abu-Obaida-Hamas/raw/main/app-build/Zone-Royale-1.0.0.exe
 - **Windows:** `Zone Royale 1.0.0.exe` — ডাউনলোড করে ডাবল-ক্লিক, ইনস্টল ছাড়াই চলবে (portable)
 - **Linux:** `Zone Royale-1.0.0.AppImage` — `chmod +x` করে চালাও
 
