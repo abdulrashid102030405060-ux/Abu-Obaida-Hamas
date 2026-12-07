@@ -332,6 +332,8 @@ function swapRealTex(canvasTex, file, isNormal, strengthScale) {
 }
 swapRealTex(grassTex, 'grass_ground_r_diff.jpg', false);
 swapRealTex(grassNormal, 'grass_ground_r_nor.jpg', true);
+var grassRough = makeCanvasTex(64, function (ctx, s) { ctx.fillStyle = '#b0b0b0'; ctx.fillRect(0, 0, s, s); });
+swapRealTex(grassRough, 'grass_ground_r_rough.jpg', true);
 swapRealTex(wallTex, 'plaster_white_diff.jpg', false);
 swapRealTex(wallNormal, 'plaster_white_nor.jpg', true);
 swapRealTex(brickTex, 'brick_wall_bengal_diff.jpg', false);
@@ -450,7 +452,7 @@ for (var hl = 0; hl < 16; hl++) {
 /* ---------- world ---------- */
 var colliders = [];
 
-var groundMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: grassTex, normalMap: grassNormal, normalScale: new THREE.Vector2(1.35, 1.35), roughness: 1, metalness: 0, vertexColors: true });
+var groundMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: grassTex, normalMap: grassNormal, roughnessMap: grassRough, normalScale: new THREE.Vector2(1.35, 1.35), roughness: 1, metalness: 0, vertexColors: true });
 groundMat.envMapIntensity = 0.35;
 var groundGeo = new THREE.PlaneGeometry(MAP_SIZE, MAP_SIZE, 96, 96);
 var gPos = groundGeo.attributes.position;
