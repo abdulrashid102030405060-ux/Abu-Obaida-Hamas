@@ -749,6 +749,7 @@ var rifleTpl = null;
 var jeepTpl = null;
 var houseTpl = null;
 var tree2Tpl = null;
+var m240Tpl = null;
 var houseSpots = [];
 try {
   if (THREE.GLTFLoader) {
@@ -913,6 +914,9 @@ try {
           for (var ts5 = 0; ts5 < treeSpots.length; ts5++) addTree(treeSpots[ts5].x, treeSpots[ts5].z, true);
         }
       } catch (eT2) {}
+    }, undefined, function () {});
+    new THREE.GLTFLoader().load('assets/m240.glb', function (gM) {
+      try { m240Tpl = gM.scene; m240Tpl.updateMatrixWorld(true); } catch (eM) {}
     }, undefined, function () {});
   }
 } catch (eGltf2) {}
@@ -1514,7 +1518,8 @@ var WEAPONS = {
   smg:     { name: 'এসএমজি', dmg: 13, rpm: 780, mag: 30, reload: 2.0, spread: 0.035, range: 60, auto: true, ammoType: 'light', recoil: 0.010, sndF: 1700, sndD: 0.08 },
   rifle:   { name: 'অ্যাসল্ট রাইফেল', dmg: 26, rpm: 540, mag: 30, reload: 2.3, spread: 0.022, range: 140, auto: true, ammoType: 'heavy', recoil: 0.017, sndF: 1300, sndD: 0.13 },
   shotgun: { name: 'শটগান', dmg: 11, rpm: 70, mag: 6, reload: 2.6, spread: 0.09, range: 26, auto: false, pellets: 7, ammoType: 'shell', recoil: 0.045, sndF: 600, sndD: 0.22 },
-  sniper:  { name: 'স্নাইপার', dmg: 78, rpm: 40, mag: 5, reload: 3.0, spread: 0.004, range: 300, auto: false, ammoType: 'heavy', recoil: 0.055, sndF: 750, sndD: 0.30 }
+  sniper:  { name: 'স্নাইপার', dmg: 78, rpm: 40, mag: 5, reload: 3.0, spread: 0.004, range: 300, auto: false, ammoType: 'heavy', recoil: 0.055, sndF: 750, sndD: 0.30 },
+  lmg:     { name: 'M240B \u09ae\u09c7\u09b6\u09bf\u09a8\u0997\u09be\u09a8', dmg: 24, rpm: 640, mag: 75, reload: 4.6, spread: 0.05, range: 130, auto: true, ammoType: 'heavy', recoil: 0.032, sndF: 850, sndD: 0.22 }
 };
 var AMMO_CAP = { light: 240, heavy: 180, shell: 40 };
 
@@ -1799,6 +1804,53 @@ function addModelHouse(cx, cz, rot) {
   if (houseTpl) spawnModelHouse(spot);
 }
 
+function buildGun() {
+  var gun = new THREE.Group();
+  if (rifleTpl) {
+    try {
+      var gm2 = rifleTpl.clone(true);
+      gm2.rotation.y = Math.PI / 2;
+      gm2.scale.set(0.34, 0.34, 0.34);
+      gm2.traverse(function (o) {
+        if (o.isMesh) { o.castShadow = true; if (o.material) { o.material = o.material.clone(); o.material.roughness = 0.45; o.material.metalness = 0.55; } }
+      });
+      gun.add(gm2);
+      return gun;
+    } catch (eGunTpl) {}
+  }
+  var gunMat = new THREE.MeshStandardMaterial({ color: 0x23262b, roughness: 0.45, metalness: 0.55 });
+  var furnMat = new THREE.MeshStandardMaterial({ color: 0x4a4436, roughness: 0.8 });
+  var receiver = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.13, 0.62), gunMat);
+  gun.add(receiver);
+  var handguard = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.09, 0.42), furnMat);
+  handguard.position.set(0, 0.015, 0.5); gun.add(handguard);
+  var barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.34, 6), gunMat);
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.set(0, 0.02, 0.85); gun.add(barrel);
+  var muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.08, 6), gunMat);
+  muzzle.rotation.x = Math.PI / 2;
+  muzzle.position.set(0, 0.02, 1.0); gun.add(muzzle);
+  var stock = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.11, 0.3), furnMat);
+  stock.position.set(0, -0.02, -0.42); gun.add(stock);
+  var cheek = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.2), gunMat);
+  cheek.position.set(0, 0.05, -0.44); gun.add(cheek);
+  var magBack = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.13, 0.09), gunMat);
+  magBack.position.set(0, -0.17, 0.1); magBack.rotation.x = 0.12; gun.add(magBack);
+  var magFront = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.08), gunMat);
+  magFront.position.set(0, -0.27, 0.16); magFront.rotation.x = 0.55; gun.add(magFront);
+  var grip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 0.07),
+    new THREE.MeshStandardMaterial({ color: 0x1d2024, roughness: 0.8 }));
+  grip.position.set(0, -0.13, -0.18); grip.rotation.x = -0.3; gun.add(grip);
+  var rail = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.02, 0.55), gunMat);
+  rail.position.set(0, 0.075, 0.25); gun.add(rail);
+  var sight = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.1), gunMat);
+  sight.position.set(0, 0.11, 0.12); gun.add(sight);
+  var dotMat = new THREE.MeshBasicMaterial({ color: 0xd23c3c });
+  var redDot = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 6), dotMat);
+  redDot.position.set(0, 0.125, 0.12); gun.add(redDot);
+  return gun;
+}
+
 function makeHumanCharacter(color) {
   var g = new THREE.Group();
   var src = humanTpl.clone(true);
@@ -1833,12 +1885,40 @@ function makeHumanCharacter(color) {
     else if (ch.name === 'body') { u.body = ch; ch.userData.baseY = ch.position.y; }
   }
   if (!u.lLeg || !u.rLeg || !u.body) throw new Error('rig incomplete');
-  var gunH = buildGun();
-  gunH.position.set(0.26, 1.24, 0.38);
-  gunH.rotation.y = -0.12;
-  g.add(gunH);
+  var gunHolderH = new THREE.Group();
+  gunHolderH.position.set(0.26, 1.24, 0.38);
+  gunHolderH.rotation.y = -0.12;
+  gunHolderH.add(buildGun());
+  g.add(gunHolderH);
+  u.gunHolder = gunHolderH;
+  u.gunKind = 'rifle';
   g.userData = u;
   return g;
+}
+
+function buildM240() {
+  var gun = new THREE.Group();
+  if (!m240Tpl) return buildGun();
+  try {
+    var mm2 = m240Tpl.clone(true);
+    mm2.rotation.x = Math.PI / 2;
+    mm2.scale.set(0.14, 0.14, 0.14);
+    mm2.traverse(function (o) { if (o.isMesh) { o.castShadow = true; if (o.material) o.material = o.material.clone(); } });
+    gun.add(mm2);
+    return gun;
+  } catch (eM240) { return buildGun(); }
+}
+
+function updateGunVisual(ent) {
+  if (!ent || !ent.mesh || !ent.mesh.userData || !ent.mesh.userData.gunHolder) return;
+  var u2 = ent.mesh.userData;
+  var wk2 = ent.isPlayer ? (player.weapons[player.slot] || 'rifle') : (ent.weapon || 'rifle');
+  var want = (wk2 === 'lmg' && m240Tpl) ? 'm240' : 'rifle';
+  if (u2.gunKind === want) return;
+  u2.gunKind = want;
+  var h2 = u2.gunHolder;
+  while (h2.children.length) h2.remove(h2.children[0]);
+  h2.add(want === 'm240' ? buildM240() : buildGun());
 }
 
 function makeCharacterMesh(color) {
@@ -1993,59 +2073,15 @@ function makeCharacterMesh(color) {
     peak.position.set(0, 1.94, 0.24); g.add(peak);
   }
 
-function buildGun() {
-  var gun = new THREE.Group();
-  if (rifleTpl) {
-    try {
-      var gm2 = rifleTpl.clone(true);
-      gm2.rotation.y = Math.PI / 2;
-      gm2.scale.set(0.34, 0.34, 0.34);
-      gm2.traverse(function (o) {
-        if (o.isMesh) { o.castShadow = true; if (o.material) { o.material = o.material.clone(); o.material.roughness = 0.45; o.material.metalness = 0.55; } }
-      });
-      gun.add(gm2);
-      return gun;
-    } catch (eGunTpl) {}
-  }
-  var gunMat = new THREE.MeshStandardMaterial({ color: 0x23262b, roughness: 0.45, metalness: 0.55 });
-  var furnMat = new THREE.MeshStandardMaterial({ color: 0x4a4436, roughness: 0.8 });
-  var receiver = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.13, 0.62), gunMat);
-  gun.add(receiver);
-  var handguard = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.09, 0.42), furnMat);
-  handguard.position.set(0, 0.015, 0.5); gun.add(handguard);
-  var barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.34, 6), gunMat);
-  barrel.rotation.x = Math.PI / 2;
-  barrel.position.set(0, 0.02, 0.85); gun.add(barrel);
-  var muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.08, 6), gunMat);
-  muzzle.rotation.x = Math.PI / 2;
-  muzzle.position.set(0, 0.02, 1.0); gun.add(muzzle);
-  var stock = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.11, 0.3), furnMat);
-  stock.position.set(0, -0.02, -0.42); gun.add(stock);
-  var cheek = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.2), gunMat);
-  cheek.position.set(0, 0.05, -0.44); gun.add(cheek);
-  var magBack = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.13, 0.09), gunMat);
-  magBack.position.set(0, -0.17, 0.1); magBack.rotation.x = 0.12; gun.add(magBack);
-  var magFront = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.08), gunMat);
-  magFront.position.set(0, -0.27, 0.16); magFront.rotation.x = 0.55; gun.add(magFront);
-  var grip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 0.07),
-    new THREE.MeshStandardMaterial({ color: 0x1d2024, roughness: 0.8 }));
-  grip.position.set(0, -0.13, -0.18); grip.rotation.x = -0.3; gun.add(grip);
-  var rail = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.02, 0.55), gunMat);
-  rail.position.set(0, 0.075, 0.25); gun.add(rail);
-  var sight = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.1), gunMat);
-  sight.position.set(0, 0.11, 0.12); gun.add(sight);
-  var dotMat = new THREE.MeshBasicMaterial({ color: 0xd23c3c });
-  var redDot = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 6), dotMat);
-  redDot.position.set(0, 0.125, 0.12); gun.add(redDot);
-  return gun;
-}
 
-  var gun = buildGun();
-  gun.position.set(0.28, 1.28, 0.4);
-  gun.rotation.y = -0.12;
-  g.add(gun);
 
-  g.userData = { lLeg: lLeg, rLeg: rLeg, lArm: lArm, rArm: rArm, body: torso, lKnee: lKnee, rKnee: rKnee };
+  var gunHolder2 = new THREE.Group();
+  gunHolder2.position.set(0.28, 1.28, 0.4);
+  gunHolder2.rotation.y = -0.12;
+  gunHolder2.add(buildGun());
+  g.add(gunHolder2);
+
+  g.userData = { lLeg: lLeg, rLeg: rLeg, lArm: lArm, rArm: rArm, body: torso, lKnee: lKnee, rKnee: rKnee, gunHolder: gunHolder2, gunKind: 'rifle' };
   return g;
 }
 
@@ -2110,6 +2146,7 @@ function makeBot(i) {
     mesh: makeCharacterMesh(SHIRT_TONES[randi(0, SHIRT_TONES.length - 1)])
   };
   b.mag = WEAPONS[b.weapon].mag;
+  updateGunVisual(b);
   b.chuteMesh = makeChute();
   b.mesh.add(b.chuteMesh);
   scene.add(b.mesh);
@@ -2191,7 +2228,7 @@ function spawnLoot(x, z, kind, item) {
 function randomLootAt(x, z) {
   var r = Math.random();
   if (r < 0.45) {
-    var wk = ['pistol', 'pistol', 'smg', 'smg', 'rifle', 'shotgun', 'rifle', 'sniper'][randi(0, 7)];
+    var wk = ['pistol', 'pistol', 'smg', 'smg', 'rifle', 'shotgun', 'rifle', 'sniper', 'lmg'][randi(0, 8)];
     spawnLoot(x, z, 'weapon', wk);
   } else if (r < 0.60) spawnLoot(x, z, 'armor', 'vest');
   else if (r < 0.645) spawnLoot(x, z, 'helmet', 'helmet');
@@ -2915,6 +2952,7 @@ function switchSlot(s) {
   if (s !== player.slot && player.weapons[s]) {
     player.slot = s; player.reloading = 0;
     player.fireCd = Math.max(player.fireCd, 0.25);
+    updateGunVisual(player);
     updateHud();
   }
 }
@@ -2940,6 +2978,7 @@ function tryPickup() {
       player.weapons[player.slot] = L.item;
       player.mags[L.item] = WEAPONS[L.item].mag;
     }
+    updateGunVisual(player);
   } else if (L.kind === 'armor') {
     player.armor = Math.min(100, player.armor + randi(40, 70));
   } else if (L.kind === 'helmet') {
@@ -3120,7 +3159,7 @@ function botThink(b, dt) {
         L.taken = true; scene.remove(L.mesh); scene.remove(L.beam);
         if (L.kind === 'armor') b.armor = Math.min(100, b.armor + 50);
         if (L.kind === 'med') b.hp = Math.min(100, b.hp + 40);
-        if (L.kind === 'weapon' && Math.random() < 0.5) { b.weapon = L.item; b.mag = WEAPONS[L.item].mag; }
+        if (L.kind === 'weapon' && Math.random() < 0.5) { b.weapon = L.item; b.mag = WEAPONS[L.item].mag; updateGunVisual(b); }
         break;
       }
     }
@@ -3407,6 +3446,7 @@ function startMatch(opts) {
   player.yaw = rand(0, Math.PI * 2); player.pitch = -0.1;
   player.hp = 100; player.armor = 0; player.alive = true;
   player.weapons = [null, null]; player.slot = 0;
+  updateGunVisual(player);
   player.ammo = { light: 60, heavy: 0, shell: 0 };
   player.mags = {}; player.kills = 0; player.reloading = 0; player.fireCd = 0;
   player.meds = 1;
