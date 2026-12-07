@@ -450,9 +450,24 @@ for (var hl = 0; hl < 16; hl++) {
 /* ---------- world ---------- */
 var colliders = [];
 
-var groundMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: grassTex, normalMap: grassNormal, normalScale: new THREE.Vector2(1.1, 1.1), roughness: 1, metalness: 0 });
+var groundMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: grassTex, normalMap: grassNormal, normalScale: new THREE.Vector2(1.35, 1.35), roughness: 1, metalness: 0, vertexColors: true });
 groundMat.envMapIntensity = 0.35;
-var ground = new THREE.Mesh(new THREE.PlaneGeometry(MAP_SIZE, MAP_SIZE), groundMat);
+var groundGeo = new THREE.PlaneGeometry(MAP_SIZE, MAP_SIZE, 96, 96);
+var gPos = groundGeo.attributes.position;
+var gCol = new Float32Array(gPos.count * 3);
+for (var gv = 0; gv < gPos.count; gv++) {
+  var gvx = gPos.getX(gv), gvy = gPos.getY(gv);
+  var n1 = Math.sin(gvx * 0.013 + 1.7) * Math.cos(gvy * 0.017 + 0.6);
+  var n2 = Math.sin(gvx * 0.037 - 0.8) * Math.sin(gvy * 0.029 + 2.1);
+  var n3 = Math.sin((gvx + gvy) * 0.061 + 3.3);
+  var m2 = 0.80 + 0.13 * n1 + 0.08 * n2 + 0.04 * n3;
+  var dry = Math.max(0, Math.sin(gvx * 0.009 - 2.0) * Math.cos(gvy * 0.011 + 1.2));
+  gCol[gv * 3] = Math.min(1.1, m2 * (1 + 0.24 * dry));
+  gCol[gv * 3 + 1] = Math.min(1.08, m2 * (1 + 0.03 * dry));
+  gCol[gv * 3 + 2] = Math.min(1.08, m2 * (1 - 0.12 * dry));
+}
+groundGeo.setAttribute('color', new THREE.BufferAttribute(gCol, 3));
+var ground = new THREE.Mesh(groundGeo, groundMat);
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
@@ -497,6 +512,8 @@ function addBuilding(cx, cz) {
   var wallMat = isBrick
     ? new THREE.MeshStandardMaterial({ color: Math.random() < 0.6 ? 0xffffff : 0xd89a68, map: brickTex, normalMap: brickNormal, normalScale: new THREE.Vector2(1.3, 1.3), roughness: 0.92 })
     : new THREE.MeshStandardMaterial({ color: c, map: wallTex, normalMap: wallNormal, normalScale: new THREE.Vector2(1.0, 1.0), roughness: 0.9 });
+  wallMat.color.multiplyScalar(rand(0.80, 1.0));
+  wallMat.roughness = Math.min(1, wallMat.roughness + rand(0, 0.08));
   var walls = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
   walls.position.set(cx, h / 2, cz);
   walls.castShadow = walls.receiveShadow = true;
@@ -504,6 +521,7 @@ function addBuilding(cx, cz) {
   colliders.push({ x: cx, z: cz, hx: w / 2 + 0.3, hz: d / 2 + 0.3 });
   var roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.4, d + 0.4),
     new THREE.MeshStandardMaterial({ color: 0xffffff, map: roofTex, normalMap: roofNormal, normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.7, metalness: 0.35 }));
+  roof.material.color.multiplyScalar(rand(0.78, 1.0));
   roof.position.set(cx, h + 0.2, cz);
   roof.castShadow = roof.receiveShadow = true;
   scene.add(roof);
