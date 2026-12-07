@@ -1,0 +1,39 @@
+{
+  "name": "zone-royale",
+  "productName": "Zone Royale",
+  "version": "1.0.0",
+  "description": "Zone Royale 3D Battle Royale — desktop app",
+  "main": "main.js",
+  "author": "abdulrashid102030405060-ux",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --linux AppImage"
+  },
+  "build": {
+    "appId": "com.zoneroyale.game",
+    "productName": "Zone Royale",
+    "directories": { "output": "dist" },
+    "files": [
+      "main.js",
+      "index.html",
+      "game.js",
+      "sw.js",
+      "manifest.json",
+      "logo.png",
+      "icon-192.png",
+      "icon-512.png",
+      "assets/**/*",
+      "js/**/*"
+    ],
+    "win": {
+      "icon": "icon-512.png",
+      "target": [ "portable" ]
+    },
+    "linux": {
+      "icon": "icon-512.png",
+      "target": [ "AppImage" ],
+      "category": "Game"
+    }
+  }
+}

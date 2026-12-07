@@ -151,7 +151,12 @@
   <div id="winStats"></div>
   <button class="btn" id="againBtn">নতুন ম্যাচ</button>
 </div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="js/three.min.js"></script>
+<script>
+  if (typeof THREE === 'undefined') {
+    document.write('<script src="https:\/\/cdnjs.cloudflare.com\/ajax\/libs\/three.js\/r128\/three.min.js"><\\/script>');
+  }
+</script>
 <script>
   if (typeof THREE === 'undefined') {
     document.write('<script src="https://unpkg.com/three@0.128.0/build/three.min.js"><\/script>');
