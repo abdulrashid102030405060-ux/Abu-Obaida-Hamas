@@ -132,7 +132,7 @@ function makeCanvasTex(size, draw, repX, repY) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(repX || 1, repY || 1);
   t.encoding = THREE.sRGBEncoding;
-  t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 4);
+  t.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy() || 4);
   t.sourceCanvas = c;
   return t;
 }
@@ -794,7 +794,7 @@ function makeFoliageTex() {
   var t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.encoding = THREE.sRGBEncoding;
-  t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 4);
+  t.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy() || 4);
   return t;
 }
 var foliageTex = makeFoliageTex();
