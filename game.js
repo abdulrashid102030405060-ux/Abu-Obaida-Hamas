@@ -809,6 +809,8 @@ var jeepTpl = null;
 var houseTpl = null;
 var tree2Tpl = null;
 var m240Tpl = null;
+var qbzTpl = null;
+var armorTpl = null;
 var houseSpots = [];
 try {
   if (THREE.GLTFLoader) {
@@ -976,6 +978,12 @@ try {
     }, undefined, function () {});
     new THREE.GLTFLoader().load('assets/m240.glb', function (gM) {
       try { m240Tpl = gM.scene; m240Tpl.updateMatrixWorld(true); } catch (eM) {}
+    }, undefined, function () {});
+    new THREE.GLTFLoader().load('assets/qbz97.glb', function (gQ) {
+      try { qbzTpl = gQ.scene; qbzTpl.updateMatrixWorld(true); } catch (eQ) {}
+    }, undefined, function () {});
+    new THREE.GLTFLoader().load('assets/armor.glb', function (gA) {
+      try { armorTpl = gA.scene; armorTpl.updateMatrixWorld(true); } catch (eA2) {}
     }, undefined, function () {});
   }
 } catch (eGltf2) {}
@@ -1865,6 +1873,14 @@ function addModelHouse(cx, cz, rot) {
 
 function buildGun() {
   var gun = new THREE.Group();
+  if (qbzTpl) {
+    try {
+      var gq2 = qbzTpl.clone(true);
+      gq2.traverse(function (o) { if (o.isMesh) { o.castShadow = true; if (o.material) { o.material = o.material.clone(); o.material.vertexColors = true; o.material.roughness = 0.55; o.material.metalness = 0.45; } } });
+      gun.add(gq2);
+      return gun;
+    } catch (eQ2) {}
+  }
   if (rifleTpl) {
     try {
       var gm2 = rifleTpl.clone(true);
@@ -2261,6 +2277,16 @@ function makePickupModel(kind) {
       new THREE.MeshBasicMaterial({ color: 0xd23c3c }));
     cross2.position.y = 0.16; gp.add(cross2);
   } else if (kind === 'armor') {
+    if (armorTpl) {
+      try {
+        var av2 = armorTpl.clone(true);
+        av2.scale.set(0.6, 0.6, 0.6);
+        av2.position.y = -0.3;
+        av2.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+        gp.add(av2);
+        return gp;
+      } catch (eAv2) {}
+    }
     var vest = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.5, 0.22),
       new THREE.MeshStandardMaterial({ color: 0x2f4d63, roughness: 0.75 }));
     gp.add(vest);
