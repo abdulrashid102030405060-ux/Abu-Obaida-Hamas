@@ -451,6 +451,7 @@ for (var hl = 0; hl < 16; hl++) {
 
 /* ---------- world ---------- */
 var colliders = [];
+var enterables = [];
 
 var groundMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: grassTex, normalMap: grassNormal, roughnessMap: grassRough, normalScale: new THREE.Vector2(1.35, 1.35), roughness: 1, metalness: 0, vertexColors: true });
 groundMat.envMapIntensity = 0.35;
@@ -516,11 +517,52 @@ function addBuilding(cx, cz) {
     : new THREE.MeshStandardMaterial({ color: c, map: wallTex, normalMap: wallNormal, normalScale: new THREE.Vector2(1.0, 1.0), roughness: 0.9 });
   wallMat.color.multiplyScalar(rand(0.80, 1.0));
   wallMat.roughness = Math.min(1, wallMat.roughness + rand(0, 0.08));
-  var walls = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
-  walls.position.set(cx, h / 2, cz);
-  walls.castShadow = walls.receiveShadow = true;
-  scene.add(walls);
-  colliders.push({ x: cx, z: cz, hx: w / 2 + 0.3, hz: d / 2 + 0.3 });
+  var T2 = 0.4, GAP2 = 1.9;
+  function wallSeg(sx, sz, sw, sd) {
+    var wm = new THREE.Mesh(new THREE.BoxGeometry(sw, h, sd), wallMat);
+    wm.position.set(sx, h / 2, sz);
+    wm.castShadow = wm.receiveShadow = true;
+    scene.add(wm);
+    colliders.push({ x: sx, z: sz, hx: sw / 2 + 0.12, hz: sd / 2 + 0.12 });
+  }
+  wallSeg(cx, cz - d / 2 + T2 / 2, w, T2);
+  wallSeg(cx - w / 2 + T2 / 2, cz, T2, d);
+  wallSeg(cx + w / 2 - T2 / 2, cz, T2, d);
+  var segW = w / 2 - GAP2 / 2;
+  wallSeg(cx - (GAP2 / 2 + segW / 2), cz + d / 2 - T2 / 2, segW, T2);
+  wallSeg(cx + (GAP2 / 2 + segW / 2), cz + d / 2 - T2 / 2, segW, T2);
+  var frameMat2 = new THREE.MeshLambertMaterial({ color: 0x4a3b28 });
+  var postL2 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.5, 0.5), frameMat2);
+  postL2.position.set(cx - GAP2 / 2 - 0.08, 1.25, cz + d / 2);
+  postL2.castShadow = true;
+  scene.add(postL2);
+  var postR2 = postL2.clone(); postR2.position.x = cx + GAP2 / 2 + 0.08; scene.add(postR2);
+  if (h > 2.9) {
+    var above2 = new THREE.Mesh(new THREE.BoxGeometry(GAP2, h - 2.7, T2), wallMat);
+    above2.position.set(cx, 2.7 + (h - 2.7) / 2, cz + d / 2 - T2 / 2);
+    above2.castShadow = above2.receiveShadow = true;
+    scene.add(above2);
+  }
+  var lintel2 = new THREE.Mesh(new THREE.BoxGeometry(GAP2 + 0.32, 0.22, 0.5), frameMat2);
+  lintel2.position.set(cx, 2.6, cz + d / 2);
+  lintel2.castShadow = true;
+  scene.add(lintel2);
+  var floorM2 = new THREE.Mesh(new THREE.PlaneGeometry(w - T2 * 2, d - T2 * 2),
+    new THREE.MeshStandardMaterial({ color: 0x93876f, roughness: 0.96 }));
+  floorM2.rotation.x = -Math.PI / 2;
+  floorM2.position.set(cx, 0.03, cz);
+  floorM2.receiveShadow = true;
+  scene.add(floorM2);
+  for (var cr2 = 0; cr2 < 3; cr2++) {
+    if (Math.random() < 0.3) continue;
+    var cwx2 = cx + rand(-w / 2 + 1.5, w / 2 - 1.5), cwz2 = cz + rand(-d / 2 + 1.5, d / 2 - 1.5);
+    var crate2 = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), crateRealMats[randi(0, crateRealMats.length - 1)]);
+    crate2.position.set(cwx2, 0.4, cwz2);
+    crate2.rotation.y = rand(0, Math.PI);
+    crate2.castShadow = crate2.receiveShadow = true;
+    scene.add(crate2);
+  }
+  enterables.push({ x: cx, z: cz, w: w, d: d });
   var roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.4, d + 0.4),
     new THREE.MeshStandardMaterial({ color: 0xffffff, map: roofTex, normalMap: roofNormal, normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.7, metalness: 0.35 }));
   roof.material.color.multiplyScalar(rand(0.78, 1.0));
@@ -546,10 +588,6 @@ function addBuilding(cx, cz) {
   parL.position.set(cx - w / 2 - 0.1, h + 0.65, cz); parL.castShadow = true; scene.add(parL);
   var parR = parL.clone(); parR.position.x = cx + w / 2 + 0.1; scene.add(parR);
 
-  var door = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.4),
-    new THREE.MeshBasicMaterial({ color: 0x1c1f24 }));
-  door.position.set(cx, 1.2, cz + d / 2 + 0.06);
-  scene.add(door);
   var frameMat = new THREE.MeshLambertMaterial({ color: 0xece8dc });
   var plankMat = new THREE.MeshLambertMaterial({ color: 0x6e5a3e });
   var glassMat = new THREE.MeshStandardMaterial({ color: 0x41607a, roughness: 0.14, metalness: 0.85, envMapIntensity: 1.4 });
@@ -558,6 +596,7 @@ function addBuilding(cx, cz) {
     var wy = 1.9 + fl * 3.1;
     for (var wi = 0; wi < winPerFloor; wi++) {
       var wx = cx + (wi - (winPerFloor - 1) / 2) * (w / (winPerFloor + 0.5));
+      if (fl === 0 && Math.abs(wx - cx) < GAP2 / 2 + 1.0) continue;
       var frame = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.5, 0.08), frameMat);
       frame.position.set(wx, wy, cz + d / 2 + 0.04);
       scene.add(frame);
@@ -2262,6 +2301,11 @@ function populateLoot() {
     for (var j = 0; j < 7; j++) randomLootAt(t.x + rand(-26, 26), t.z + rand(-26, 26));
   }
   for (var k = 0; k < 70; k++) randomLootAt(rand(-HALF * 0.9, HALF * 0.9), rand(-HALF * 0.9, HALF * 0.9));
+  for (var eb = 0; eb < enterables.length; eb++) {
+    var ebB = enterables[eb];
+    var nIn = Math.random() < 0.5 ? 1 : 2;
+    for (var ebj = 0; ebj < nIn; ebj++) randomLootAt(ebB.x + rand(-ebB.w / 3, ebB.w / 3), ebB.z + rand(-ebB.d / 3, ebB.d / 3));
+  }
 }
 
 /* ---------- zone ---------- */
