@@ -40,9 +40,17 @@
   .slot .bn { font-size:10px; color:#9fb0c3; }
   #ammoBox { font-size:22px; font-weight:800; text-shadow:0 2px 4px #000; }
   #ammoBox small { font-size:12px; color:#9fb0c3; }
+  #nadeBox { font-size:15px; font-weight:700; text-shadow:0 1px 3px #000; color:#b8d08a; background:rgba(10,14,20,.6); border:1px solid rgba(255,255,255,.14); border-radius:8px; padding:3px 10px; margin-bottom:2px; }
   #minimapWrap { position:fixed; top:10px; left:10px; z-index:4; border:1px solid rgba(255,255,255,.18); border-radius:8px; overflow:hidden; }
   #minimap { display:block; background:#22331f; }
   #hint { position:fixed; left:50%; bottom:26%; transform:translateX(-50%); z-index:4; font-size:14px; background:rgba(10,14,20,.75); padding:6px 14px; border-radius:8px; display:none; }
+  #scoreboard { display:none; position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); z-index:15; background:rgba(8,12,18,.92); border:1px solid rgba(255,255,255,.18); border-radius:12px; padding:18px 26px; min-width:min(420px,86vw); max-height:70vh; overflow:auto; pointer-events:none; }
+  #scoreboard h3 { color:#ffd76a; margin-bottom:10px; font-size:18px; }
+  #scoreboard table { border-collapse:collapse; width:100%; font-size:13px; }
+  #scoreboard th { text-align:left; color:#9fb0c3; font-weight:600; padding:4px 12px 4px 0; border-bottom:1px solid rgba(255,255,255,.16); }
+  #scoreboard td { padding:4px 12px 4px 0; border-bottom:1px solid rgba(255,255,255,.06); }
+  #scoreboard tr.me td { color:#ffd76a; font-weight:700; }
+  #scoreboard tr.dead td { color:#6f7d8c; text-decoration:line-through; }
   #hitmarker { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%) rotate(45deg); width:22px; height:22px; z-index:6; opacity:0; transition:opacity .1s; }
   #hitmarker::before, #hitmarker::after { content:''; position:absolute; background:#ff5a5a; }
   #hitmarker::before { left:50%; top:0; width:3px; height:100%; transform:translateX(-50%); }
@@ -58,6 +66,7 @@
   #btnAds { position:fixed; right:130px; bottom:240px; width:52px; height:52px; border-radius:50%; background:rgba(120,120,140,.5); border:2px solid rgba(255,255,255,.4); color:#fff; font-size:18px; z-index:7; pointer-events:auto; display:flex; align-items:center; justify-content:center; }
   #btnProne { position:fixed; right:210px; bottom:170px; width:52px; height:52px; border-radius:50%; background:rgba(120,120,140,.5); border:2px solid rgba(255,255,255,.4); color:#fff; font-size:18px; z-index:7; pointer-events:auto; display:flex; align-items:center; justify-content:center; }
   #btnCrouch { position:fixed; right:130px; bottom:100px; width:52px; height:52px; border-radius:50%; background:rgba(120,120,140,.5); border:2px solid rgba(255,255,255,.4); color:#fff; font-size:18px; z-index:7; pointer-events:auto; display:flex; align-items:center; justify-content:center; }
+  #btnNade { position:fixed; right:210px; bottom:240px; width:52px; height:52px; border-radius:50%; background:rgba(140,160,80,.55); border:2px solid rgba(255,255,255,.4); color:#fff; font-size:18px; z-index:7; pointer-events:auto; display:flex; align-items:center; justify-content:center; }
   .screen { position:fixed; inset:0; z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center; background:linear-gradient(160deg,#0d1522,#131f16 60%,#0d1522); text-align:center; padding:24px; }
   .logoBand { width:min(320px, 70vw); border-radius:14px; box-shadow:0 6px 26px rgba(0,0,0,.55); margin-bottom:10px; display:block; }
   .screen h1 { font-size:clamp(34px,7vw,64px); letter-spacing:2px; background:linear-gradient(90deg,#ffd76a,#ff9f43); -webkit-background-clip:text; background-clip:text; color:transparent; margin-bottom:6px; }
@@ -102,12 +111,14 @@
     <div class="bar"><div id="armorFill"></div><span id="armorTxt">0</span></div>
   </div>
   <div id="weapons">
+    <div id="nadeBox">💣 <span id="nadeNum">0</span></div>
     <div id="ammoBox">— <small id="ammoRes"></small></div>
     <div class="slot" id="slot1"><span class="bn">স্লট ১</span><br><span class="wname">খালি</span></div>
     <div class="slot" id="slot2"><span class="bn">স্লট ২</span><br><span class="wname">খালি</span></div>
   </div>
   <div id="minimapWrap"><canvas id="minimap" width="140" height="140"></canvas></div>
   <div id="hint"></div>
+  <div id="scoreboard"></div>
   <div id="hitmarker"></div>
   <div id="damageFlash"></div>
   <div id="touchUI">
@@ -119,6 +130,7 @@
     <div id="btnAds">🎯</div>
     <div id="btnCrouch">🧎</div>
     <div id="btnProne">🛌</div>
+    <div id="btnNade">💣</div>
   </div>
 </div>
 <div class="screen" id="startScreen">
@@ -128,8 +140,8 @@
   <p>একটি বড় ম্যাপে নামুন, অস্ত্র ও সরঞ্জাম সংগ্রহ করুন। সেফ জোন ধীরে ধীরে ছোট হবে — জোনের বাইরে থাকলে ক্ষতি হবে। শেষ পর্যন্ত যে বাঁচবে, সে-ই বিজয়ী!</p>
   <div class="keys">
     <b>WASD</b> চলাফেরা &nbsp;•&nbsp; <b>মাউস</b> ঘোরানো &nbsp;•&nbsp; <b>ক্লিক/ট্যাপ</b> গুলি &nbsp;•&nbsp; <b>R</b> রিলোড<br>
-    <b>E</b> লুট নেওয়া &nbsp;•&nbsp; <b>1/2</b> অস্ত্র বদল &nbsp;•&nbsp; <b>H</b> মেডকিট &nbsp;•&nbsp; <b>Shift</b> দৌড়ানো<br>
-    মোবাইলে: বাম জয়স্টিক চলাফেরা, ডান জয়স্টিক টার্গেট, 🔥 গুলি
+    <b>E</b> লুট নেওয়া &nbsp;•&nbsp; <b>1/2</b> অস্ত্র বদল &nbsp;•&nbsp; <b>H</b> মেডকিট &nbsp;•&nbsp; <b>G</b> গ্রেনেড &nbsp;•&nbsp; <b>Shift</b> দৌড়ানো &nbsp;•&nbsp; <b>Tab</b> স্কোরবোর্ড<br>
+    মোবাইলে: বাম জয়স্টিক চলাফেরা, ডান জয়স্টিক টার্গেট, 🔥 গুলি, 💣 গ্রেনেড
   </div>
   <div id="profileBadge"></div>
   <button class="btn" id="startBtn">খেলা শুরু করুন</button>
@@ -207,7 +219,7 @@
 <script src="js/SSAOShader.js"></script>
 <script src="js/SSAOPass.js"></script>
 <script src="js/GLTFLoader.js"></script>
-<script src="game.js?v=29"></script>
+<script src="game.js?v=30"></script>
 <div id="filmGrade" style="position:fixed;top:0;left:0;right:0;bottom:0;pointer-events:none;z-index:2;background:radial-gradient(ellipse at center, rgba(0,0,0,0) 58%, rgba(8,12,16,0.36) 100%);"></div>
 <button id="installBtn" style="display:none;position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:60;background:#2f6fb2;color:#fff;border:none;border-radius:8px;padding:10px 22px;font-size:15px;font-weight:bold;">📲 অ্যাপ হিসেবে ইনস্টল করুন</button>
 <script>
