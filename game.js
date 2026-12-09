@@ -1138,6 +1138,33 @@ for (var t = 0; t < 6; t++) {
   for (var hi2 = 0; hi2 < nh2; hi2++) addModelHouse(tcx + rand(-38, 38), tcz + rand(-38, 38), randi(0, 3) * Math.PI / 2);
 }
 for (var lh = 0; lh < 14; lh++) addBuilding(rand(-HALF * 0.85, HALF * 0.85), rand(-HALF * 0.85, HALF * 0.85));
+
+/* ---------- military base (high-tier loot area) ---------- */
+var BASE = { x: HALF * 0.62, z: -HALF * 0.62, w: 34 };
+towns.push({ x: BASE.x, z: BASE.z });
+addBuilding(BASE.x, BASE.z);
+for (var bsw = 0; bsw < 3; bsw++) addShed(BASE.x - 20 + bsw * 20, BASE.z - 20);
+for (var bsw2 = 0; bsw2 < 3; bsw2++) addShed(BASE.x - 20 + bsw2 * 20, BASE.z + 20);
+var wallLen = BASE.w * 2, wallT = 3;
+var wallC = 0x5a6068;
+addBox(BASE.x - wallLen / 4, BASE.z - BASE.w, wallLen / 2, 0.8, wallT, wallC, true);
+addBox(BASE.x + wallLen / 4, BASE.z - BASE.w, wallLen / 2, 0.8, wallT, wallC, true);
+addBox(BASE.x - wallLen / 4, BASE.z + BASE.w, wallLen / 2, 0.8, wallT, wallC, true);
+addBox(BASE.x + wallLen / 4, BASE.z + BASE.w, wallLen / 2, 0.8, wallT, wallC, true);
+addBox(BASE.x - BASE.w, BASE.z - wallLen / 4, 0.8, wallLen / 2, wallT, wallC, true);
+addBox(BASE.x - BASE.w, BASE.z + wallLen / 4, 0.8, wallLen / 2, wallT, wallC, true);
+addBox(BASE.x + BASE.w, BASE.z - wallLen / 4, 0.8, wallLen / 2, wallT, wallC, true);
+addBox(BASE.x + BASE.w, BASE.z + wallLen / 4, 0.8, wallLen / 2, wallT, wallC, true);
+var twrC = 0x4e555e;
+for (var tw2 = 0; tw2 < 4; tw2++) {
+  var twx = BASE.x + (tw2 % 2 ? BASE.w - 2 : -BASE.w + 2), twz = BASE.z + (tw2 < 2 ? -BASE.w + 2 : BASE.w - 2);
+  addBox(twx, twz, 3.2, 3.2, 9, twrC, true);
+  addBox(twx, twz, 4.6, 4.6, 0.5, 0x3b4148, false);
+}
+for (var cr2 = 0; cr2 < 12; cr2++) {
+  addBox(BASE.x + rand(-24, 24), BASE.z + rand(-24, 24), rand(1.4, 2.2), rand(1.4, 2.2), rand(1, 1.6), [0x7a6a4a, 0x5f6b52, 0x6e5e46][randi(0, 2)], true);
+}
+
 for (var lh2 = 0; lh2 < 8; lh2++) addModelHouse(rand(-HALF * 0.8, HALF * 0.8), rand(-HALF * 0.8, HALF * 0.8), randi(0, 3) * Math.PI / 2);
 for (var ti = 0; ti < 160; ti++) {
   var tx = rand(-HALF * 0.95, HALF * 0.95), tz = rand(-HALF * 0.95, HALF * 0.95);
@@ -2346,6 +2373,13 @@ function populateLoot() {
     var nIn = Math.random() < 0.5 ? 1 : 2;
     for (var ebj = 0; ebj < nIn; ebj++) randomLootAt(ebB.x + rand(-ebB.w / 3, ebB.w / 3), ebB.z + rand(-ebB.d / 3, ebB.d / 3));
   }
+  if (typeof BASE !== 'undefined') {
+    var milW = ['sniper', 'lmg', 'rifle', 'sniper'];
+    for (var mb = 0; mb < 8; mb++) spawnLoot(BASE.x + rand(-26, 26), BASE.z + rand(-26, 26), 'weapon', milW[randi(0, 3)]);
+    for (var mb2 = 0; mb2 < 6; mb2++) spawnLoot(BASE.x + rand(-26, 26), BASE.z + rand(-26, 26), Math.random() < 0.5 ? 'armor' : 'helmet', 'vest');
+    for (var mb3 = 0; mb3 < 4; mb3++) spawnLoot(BASE.x + rand(-26, 26), BASE.z + rand(-26, 26), 'nade', 'grenade');
+    for (var mb4 = 0; mb4 < 4; mb4++) spawnLoot(BASE.x + rand(-26, 26), BASE.z + rand(-26, 26), 'ammo', 'heavy');
+  }
 }
 
 /* ---------- zone ---------- */
@@ -2989,6 +3023,9 @@ function applyDamage(target, dmg, shooter, isHead) {
   }
 }
 
+/* ---------- kill cam ---------- */
+var killCam = { active: false, t: 0, killer: null, dist: 0 };
+
 function killEntity(t, killer) {
   t.alive = false; t.hp = 0; t.knocked = false; t.prone = false;
   t.mesh.rotation.z = Math.PI / 2;
@@ -3005,6 +3042,10 @@ function killEntity(t, killer) {
   }
   if (t.isPlayer) {
     if (NET.mp) NET.send({ t: 'dead', id: NET.id, by: killer && killer.netId ? killer.netId : 0 });
+    if (killer && killer !== t && killer.name) {
+      killCam.active = true; killCam.t = 3; killCam.killer = killer;
+      killCam.dist = Math.round(dist2d(t.x, t.z, killer.x, killer.z));
+    } else killCam.active = false;
     endMatch(false);
   }
   updateAliveHud();
@@ -3468,11 +3509,20 @@ function drawMinimap() {
 }
 
 /* ---------- camera ---------- */
+var scopeVisible = false;
+var scopeEl = document.getElementById('scopeOverlay');
+var crosshairEl = document.getElementById('crosshair');
 function updateCamera() {
   var pCr2 = player.crouch || touchState.crouch, pAds2 = player.ads || touchState.ads, pPr2 = player.prone || touchState.prone;
   var eyeY = pPr2 ? 0.55 : (pCr2 ? 1.15 : 1.62), back = pAds2 ? 3.2 : 4.2;
-  var targetFov = pAds2 ? 52 : 70;
+  var scoped = pAds2 && currentWeapon() === 'sniper';
+  var targetFov = scoped ? 20 : (pAds2 ? 52 : 70);
   if (Math.abs(camera.fov - targetFov) > 0.2) { camera.fov += (targetFov - camera.fov) * 0.18; camera.updateProjectionMatrix(); }
+  if (scopeEl && scoped !== scopeVisible) {
+    scopeVisible = scoped;
+    scopeEl.style.display = scoped ? 'block' : 'none';
+    if (crosshairEl) crosshairEl.style.display = scoped ? 'none' : 'block';
+  }
   var cx = player.x - Math.sin(player.yaw) * Math.cos(player.pitch) * back;
   var cy = player.y + eyeY - Math.sin(player.pitch) * back + 1.0;
   var cz = player.z - Math.cos(player.yaw) * Math.cos(player.pitch) * back;
@@ -3749,6 +3799,9 @@ function startMatch(opts) {
 
   document.getElementById('killfeed').innerHTML = '';
   hideScoreboard();
+  killCam.active = false;
+  var kcEl0 = document.getElementById('killcam');
+  if (kcEl0) kcEl0.style.display = 'none';
   document.getElementById('startScreen').style.display = 'none';
   document.getElementById('deathScreen').style.display = 'none';
   document.getElementById('winScreen').style.display = 'none';
@@ -3765,6 +3818,8 @@ function endMatch(won) {
   matchState = 'over';
   if (document.exitPointerLock) document.exitPointerLock();
   hideScoreboard();
+  if (scopeEl) { scopeEl.style.display = 'none'; scopeVisible = false; }
+  if (crosshairEl) crosshairEl.style.display = 'block';
   document.getElementById('hud').style.display = 'none';
   var totalPlayers = NET.mp ? remotes.length + 1 : bots.length + 1;
   var rank = won ? 1 : aliveCount() + 1;
@@ -3781,8 +3836,23 @@ function endMatch(won) {
     document.getElementById('winScreen').style.display = 'flex';
   } else {
     document.getElementById('resultStats').innerHTML = stats;
-    document.getElementById('deathScreen').style.display = 'flex';
+    if (killCam.active) {
+      var kcEl = document.getElementById('killcam');
+      var kw = killCam.killer && killCam.killer.weapon && WEAPONS[killCam.killer.weapon];
+      if (kcEl) {
+        kcEl.textContent = '☠ ' + killCam.killer.name + ' আপনাকে মেরেছে • ' + killCam.dist + ' মিটার' + (kw ? ' • ' + kw.name : '');
+        kcEl.style.display = 'block';
+      }
+    } else {
+      document.getElementById('deathScreen').style.display = 'flex';
+    }
   }
+}
+
+function showDeathScreen() {
+  var kcEl = document.getElementById('killcam');
+  if (kcEl) kcEl.style.display = 'none';
+  document.getElementById('deathScreen').style.display = 'flex';
 }
 
 document.getElementById('startBtn').addEventListener('click', function () { audio(); if (NET.mp) { NET.mp = false; } startMatch(); });
@@ -3799,7 +3869,23 @@ function loop(t) {
   var dt = Math.min(0.05, (t - lastT) / 1000);
   lastT = t;
   perfNow = t / 1000;
-  if (matchState !== 'running') { renderScene(); return; }
+  if (matchState !== 'running') {
+    if (killCam.active) {
+      killCam.t -= dt;
+      var kcK = killCam.killer;
+      if (kcK) {
+        camera.position.set(
+          player.x + (kcK.x - player.x) * 0.25,
+          Math.max(1.2, player.y + 4.5),
+          player.z + (kcK.z - player.z) * 0.25 + 3
+        );
+        camera.lookAt(kcK.x, 1.2, kcK.z);
+      }
+      if (killCam.t <= 0) { killCam.active = false; showDeathScreen(); }
+    }
+    renderScene();
+    return;
+  }
 
   if (player.alive) {
     if (drop.active && player.y > 0.01) {
