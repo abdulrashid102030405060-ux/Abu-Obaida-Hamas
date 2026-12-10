@@ -3513,6 +3513,23 @@ var scopeVisible = false;
 var scopeEl = document.getElementById('scopeOverlay');
 var crosshairEl = document.getElementById('crosshair');
 function updateCamera() {
+  if (drop.active && player.y > 0.01) {
+    var ddx = Math.sin(player.yaw), ddz = Math.cos(player.yaw);
+    if (drop.stage === 'plane') {
+      camera.position.set(player.x - drop.dx * 24, 128, player.z - drop.dz * 24);
+      camera.lookAt(player.x + drop.dx * 110, 0, player.z + drop.dz * 110);
+    } else {
+      camera.position.set(player.x - ddx * 7, player.y + 6.5, player.z - ddz * 7);
+      camera.lookAt(player.x, player.y - 5, player.z);
+    }
+    if (camera.fov !== 70) { camera.fov = 70; camera.updateProjectionMatrix(); }
+    if (scopeEl && scopeVisible) {
+      scopeVisible = false;
+      scopeEl.style.display = 'none';
+      if (crosshairEl) crosshairEl.style.display = 'block';
+    }
+    return;
+  }
   var pCr2 = player.crouch || touchState.crouch, pAds2 = player.ads || touchState.ads, pPr2 = player.prone || touchState.prone;
   var eyeY = pPr2 ? 0.55 : (pCr2 ? 1.15 : 1.62), back = pAds2 ? 3.2 : 4.2;
   var scoped = pAds2 && currentWeapon() === 'sniper';
